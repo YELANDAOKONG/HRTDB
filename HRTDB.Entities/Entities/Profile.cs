@@ -1,5 +1,4 @@
 using HRTDB.Domain.Enums;
-using HRTDB.Domain.Models;
 
 namespace HRTDB.Entities.Entities;
 

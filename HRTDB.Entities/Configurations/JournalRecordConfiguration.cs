@@ -11,11 +11,14 @@ internal sealed class JournalRecordConfiguration : IEntityTypeConfiguration<Jour
         builder.ToTable("JournalRecords");
         builder.HasKey(j => j.Id);
 
-        // Optional: Ensure MoodScore stays within [0, 1] at the database level if supported,
-        // but typically handled in application logic.
-        // builder.ToTable(t => t.HasCheckConstraint("CK_Journal_MoodScore", "\"MoodScore\" >= 0 AND \"MoodScore\" <= 1"));
+        // MoodScore range [0, 1] is enforced at the application layer.
+
+        builder.Property(j => j.Title)
+               .HasMaxLength(256);
 
         builder.Property(j => j.Content)
-               .HasMaxLength(32768); // 4000 is a safe length for long-form journal entries
+               .HasMaxLength(32768);
+
+        builder.HasIndex(j => j.Date);
     }
 }
