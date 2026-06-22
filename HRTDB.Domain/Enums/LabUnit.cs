@@ -8,25 +8,46 @@ public enum LabUnit
 {
     // ── Mass concentration ───────────────────────────────────────────────────
 
-    /// <summary>Nanograms per millilitre (ng/mL). Common for testosterone, prolactin.</summary>
-    NgPerMl,
-
-    /// <summary>Picograms per millilitre (pg/mL). Common for estradiol (non-SI).</summary>
-    PgPerMl,
-
-    /// <summary>Nanograms per decilitre (ng/dL). Common for testosterone in US labs.</summary>
-    NgPerDl,
+    /// <summary>Micrograms per millilitre (μg/mL).</summary>
+    UgPerMl,
 
     /// <summary>Micrograms per decilitre (μg/dL). Common for DHEA-S.</summary>
     UgPerDl,
 
+    /// <summary>Micrograms per litre (μg/L).</summary>
+    UgPerL,
+
+    /// <summary>Nanograms per millilitre (ng/mL). Common for testosterone, prolactin.</summary>
+    NgPerMl,
+
+    /// <summary>Nanograms per decilitre (ng/dL). Common for testosterone in US labs.</summary>
+    NgPerDl,
+
     /// <summary>Nanograms per litre (ng/L).</summary>
     NgPerL,
 
+    /// <summary>Picograms per millilitre (pg/mL). Common for estradiol (non-SI).</summary>
+    PgPerMl,
+
+    /// <summary>Picograms per decilitre (pg/dL).</summary>
+    PgPerDl,
+
+    /// <summary>Picograms per litre (pg/L).</summary>
+    PgPerL,
+
     // ── Molar concentration ──────────────────────────────────────────────────
+
+    /// <summary>Nanomoles per millilitre (nmol/mL).</summary>
+    NmolPerMl,
+
+    /// <summary>Nanomoles per decilitre (nmol/dL).</summary>
+    NmolPerDl,
 
     /// <summary>Nanomoles per litre (nmol/L). Common for testosterone, SHBG (SI).</summary>
     NmolPerL,
+
+    /// <summary>Picomoles per decilitre (pmol/dL).</summary>
+    PmolPerDl,
 
     /// <summary>Picomoles per litre (pmol/L). Common for estradiol (SI).</summary>
     PmolPerL,
