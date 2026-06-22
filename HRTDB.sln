@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB", "HRTDB\HRTDB.csproj", "{44732BC3-C57C-4DD7-8727-C2E28DECF99F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Domain", "HRTDB.Domain\HRTDB.Domain.csproj", "{CDB3E55A-C204-4D15-985E-AD611258CC64}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Entities", "HRTDB.Entities\HRTDB.Entities.csproj", "{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{44732BC3-C57C-4DD7-8727-C2E28DECF99F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44732BC3-C57C-4DD7-8727-C2E28DECF99F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44732BC3-C57C-4DD7-8727-C2E28DECF99F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44732BC3-C57C-4DD7-8727-C2E28DECF99F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CDB3E55A-C204-4D15-985E-AD611258CC64}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CDB3E55A-C204-4D15-985E-AD611258CC64}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CDB3E55A-C204-4D15-985E-AD611258CC64}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CDB3E55A-C204-4D15-985E-AD611258CC64}.Release|Any CPU.Build.0 = Release|Any CPU
+		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
