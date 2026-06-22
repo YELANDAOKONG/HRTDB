@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Domain", "HRTDB.Domai
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Entities", "HRTDB.Entities\HRTDB.Entities.csproj", "{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Security", "HRTDB.Security\HRTDB.Security.csproj", "{550A589D-2533-4471-8F45-5E360BCC21D4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{550A589D-2533-4471-8F45-5E360BCC21D4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{550A589D-2533-4471-8F45-5E360BCC21D4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{550A589D-2533-4471-8F45-5E360BCC21D4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{550A589D-2533-4471-8F45-5E360BCC21D4}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
