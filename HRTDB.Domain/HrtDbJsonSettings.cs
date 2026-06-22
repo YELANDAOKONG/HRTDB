@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Bson;
+using Newtonsoft.Json.Serialization;
 using HRTDB.Domain.Converters;
 
 namespace HRTDB.Domain;
@@ -32,6 +33,9 @@ public static class HrtDbJsonSettings
 
     private static JsonSerializerSettings BuildSettings() => new()
     {
+        // Property names match C# identifiers exactly (PascalCase).
+        ContractResolver = new DefaultContractResolver(),
+
         // Serialise enums as their string names for readability and forward-compatibility.
         Converters =
         {
