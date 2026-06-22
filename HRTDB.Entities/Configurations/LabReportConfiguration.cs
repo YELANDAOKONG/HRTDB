@@ -12,10 +12,10 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
         builder.HasKey(r => r.Id);
 
         builder.Property(r => r.Laboratory)
-               .HasMaxLength(300);
+               .HasMaxLength(512);
 
         builder.Property(r => r.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
 
         builder.HasIndex(r => r.ReportDate);
 

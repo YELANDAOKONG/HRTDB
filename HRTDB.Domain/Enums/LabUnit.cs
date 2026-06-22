@@ -36,14 +36,25 @@ public enum LabUnit
 
     // ── International / arbitrary units ─────────────────────────────────────
 
+    /// <summary>International units per millilitre (IU/mL).</summary>
+    IuPerMl,
+
     /// <summary>Milli-international units per millilitre (mIU/mL). Common for FSH, LH, TSH.</summary>
     MiuPerMl,
+
+    /// <summary>Micro-international units per millilitre (μIU/mL). Equivalent to mIU/L.</summary>
+    MicroIuPerMl,
 
     /// <summary>International units per litre (IU/L). Used by some labs for FSH/LH.</summary>
     IuPerL,
 
     /// <summary>Milli-international units per litre (mIU/L). Used for prolactin (WHO standard).</summary>
     MiuPerL,
+
+    // ── Equivalents ──────────────────────────────────────────────────────────
+
+    /// <summary>Milliequivalents per litre (mEq/L). Standard for electrolytes like Potassium.</summary>
+    MEqPerL,
 
     // ── Mass per volume (haematology) ────────────────────────────────────────
 

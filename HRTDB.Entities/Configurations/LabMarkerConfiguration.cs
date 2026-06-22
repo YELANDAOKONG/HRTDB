@@ -14,19 +14,19 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
 
         builder.Property(m => m.Code)
                .IsRequired()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(m => m.DisplayName)
                .IsRequired()
-               .HasMaxLength(200);
+               .HasMaxLength(256);
 
         builder.Property(m => m.DefaultUnit)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(m => m.Category)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         // Code should be unique across all markers.
         builder.HasIndex(m => m.Code).IsUnique();

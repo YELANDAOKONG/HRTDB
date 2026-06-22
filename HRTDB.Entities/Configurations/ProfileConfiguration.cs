@@ -14,17 +14,17 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
 
         builder.Property(p => p.DisplayName)
                .IsRequired()
-               .HasMaxLength(200);
+               .HasMaxLength(256);
 
         builder.Property(p => p.Agab)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(p => p.HrtType)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(p => p.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
     }
 }

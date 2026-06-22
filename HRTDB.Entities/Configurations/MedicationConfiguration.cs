@@ -16,14 +16,14 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
 
         builder.Property(m => m.GenericName)
                .IsRequired()
-               .HasMaxLength(300);
+               .HasMaxLength(512);
 
         builder.Property(m => m.BrandName)
-               .HasMaxLength(300);
+               .HasMaxLength(512);
 
         builder.Property(m => m.Category)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         // List<RouteOfAdministration> stored as a JSON primitive collection.
         // Each element is serialised as its string representation.
@@ -31,21 +31,21 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
                .ElementType(e => e.HasConversion<string>());
 
         builder.Property(m => m.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
 
         // CompoundInfo + its Ingredients list → single JSON column "CompoundInfo".
         builder.OwnsOne(m => m.CompoundInfo, ci =>
         {
             ci.ToJson();
 
-            ci.Property(c => c.VehicleOrBase).HasMaxLength(500);
-            ci.Property(c => c.BatchInfo).HasMaxLength(500);
-            ci.Property(c => c.Notes).HasMaxLength(2000);
+            ci.Property(c => c.VehicleOrBase).HasMaxLength(1024);
+            ci.Property(c => c.BatchInfo).HasMaxLength(1024);
+            ci.Property(c => c.Notes).HasMaxLength(4096);
 
             ci.OwnsMany(c => c.Ingredients, ai =>
             {
-                ai.Property(a => a.SubstanceName).HasMaxLength(300);
-                ai.Property(a => a.ConcentrationUnit).HasMaxLength(50);
+                ai.Property(a => a.SubstanceName).HasMaxLength(512);
+                ai.Property(a => a.ConcentrationUnit).HasMaxLength(64);
             });
         });
 

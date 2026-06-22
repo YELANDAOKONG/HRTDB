@@ -25,6 +25,7 @@ public sealed class HrtDbContext : DbContext
 
     public DbSet<BodyMeasurementRecord> BodyMeasurementRecords => Set<BodyMeasurementRecord>();
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
+    public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
 
     // ── Configuration ─────────────────────────────────────────────────────────
 

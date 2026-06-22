@@ -18,17 +18,17 @@ internal sealed class BodyMeasurementRecordConfiguration
 
         builder.Property(r => r.HeightUnit)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(r => r.Weight)
                .HasPrecision(8, 2);
 
         builder.Property(r => r.WeightUnit)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(r => r.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
 
         builder.HasIndex(r => r.Date);
     }

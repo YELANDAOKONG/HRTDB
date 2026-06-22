@@ -21,5 +21,11 @@ public enum MedicationDoseUnit
     Drops,
 
     /// <summary>Number of pump actuations (e.g., gel pumps).</summary>
-    Pumps
+    Pumps,
+
+    /// <summary>Grams (g) — common for transdermal gels measured by weight.</summary>
+    Gram,
+
+    /// <summary>Individual sachets or packets.</summary>
+    Sachet
 }

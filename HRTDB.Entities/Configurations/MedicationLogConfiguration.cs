@@ -14,14 +14,14 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
 
         builder.Property(l => l.DoseUnit)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(l => l.Route)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(l => l.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
 
         // Index for time-series queries (most recent logs first).
         builder.HasIndex(l => l.Date);

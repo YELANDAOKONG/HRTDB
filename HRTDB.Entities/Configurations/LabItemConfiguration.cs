@@ -17,7 +17,7 @@ internal sealed class LabItemConfiguration : IEntityTypeConfiguration<LabItem>
 
         builder.Property(i => i.Unit)
                .HasConversion<string>()
-               .HasMaxLength(50);
+               .HasMaxLength(64);
 
         builder.Property(i => i.RefRangeLow)
                .HasPrecision(18, 6);
@@ -26,6 +26,6 @@ internal sealed class LabItemConfiguration : IEntityTypeConfiguration<LabItem>
                .HasPrecision(18, 6);
 
         builder.Property(i => i.Notes)
-               .HasMaxLength(2000);
+               .HasMaxLength(4096);
     }
 }

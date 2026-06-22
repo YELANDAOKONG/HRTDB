@@ -11,6 +11,9 @@ public enum RouteOfAdministration
     /// <summary>Dissolved under the tongue for sublingual absorption.</summary>
     Sublingual,
 
+    /// <summary>Dissolved between the gums and cheek for buccal absorption.</summary>
+    Buccal,
+
     /// <summary>Applied via adhesive transdermal patch.</summary>
     TransdermalPatch,
 
