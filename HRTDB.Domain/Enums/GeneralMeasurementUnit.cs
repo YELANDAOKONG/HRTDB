@@ -10,6 +10,9 @@ public enum GeneralMeasurementUnit
     /// <summary>Millimetres of mercury (mmHg). Used for blood pressure.</summary>
     Mmhg,
 
+    /// <summary>Kilopascals (kPa). Used for blood pressure in some European and clinical devices.</summary>
+    KPa,
+
     // ── Rate ─────────────────────────────────────────────────────────────────
 
     /// <summary>Beats per minute (bpm). Used for heart rate.</summary>
