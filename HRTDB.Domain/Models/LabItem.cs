@@ -4,8 +4,7 @@ namespace HRTDB.Domain.Models;
 
 /// <summary>
 /// A single analyte measurement within a <see cref="LabReport"/>.
-/// The raw numeric value and its original unit are always stored together
-/// to preserve the exact data as reported by the laboratory.
+/// Use the reported text for qualitative or censored results.
 /// </summary>
 public class LabItem
 {
@@ -20,10 +19,17 @@ public class LabItem
     // ── Raw result (always stored as-reported) ────────────────────────────────
 
     /// <summary>Numeric result value as reported by the laboratory.</summary>
-    public decimal Value { get; set; }
+    public decimal? Value { get; set; }
 
     /// <summary>Unit in which <see cref="Value"/> is expressed.</summary>
-    public LabUnit Unit { get; set; }
+    public LabUnit? Unit { get; set; }
+
+    /// <summary>Original result including any comparator or qualitative finding.</summary>
+    public string? ReportedValue { get; set; }
+    public string? ReportedUnit { get; set; }
+    public string? ReferenceRangeText { get; set; }
+    public string? AssayMethod { get; set; }
+    public bool ExcludeFromCalibration { get; set; }
 
     // ── Reference range ───────────────────────────────────────────────────────
 

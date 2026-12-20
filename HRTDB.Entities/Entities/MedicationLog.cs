@@ -14,10 +14,45 @@ public class MedicationLog
     public DateOnly Date { get; set; }
     public TimeOnly? Time { get; set; }
     public bool IsTimestampEstimated { get; set; }
+    public string? TimeZoneId { get; set; }
+
+    public MedicationEventType EventType
+    {
+        get;
+        set
+        {
+            field = value;
+            StartType = value switch
+            {
+                MedicationEventType.PatchRemoved => MedicationEventType.PatchApplied,
+                MedicationEventType.ImplantRemoved => MedicationEventType.ImplantInserted,
+                _ => null
+            };
+        }
+    }
+
+    public MedicationEventType? StartType { get; private set; }
+
+    /// <summary>Removal events reference the individual application or insertion.</summary>
+    public Guid? StartEventId { get; set; }
+
+    public string? AdministrationSite { get; set; }
+    public decimal? GelAreaCm2 { get; set; }
+    public decimal? GelWashAfterHours { get; set; }
+    public decimal? SublingualDurationMinutes { get; set; }
+    public decimal? PatchReleaseMcgPerDay { get; set; }
+    public decimal? PlannedWearHours { get; set; }
+
+    /// <summary>Mass of the administered compound before conversion to parent hormone.</summary>
+    public decimal? CompoundMassMg { get; set; }
+    public decimal? ActiveEquivalentMg { get; set; }
+
+    public string? SourceApp { get; set; }
+    public string? ExternalId { get; set; }
 
     // ── Dose ──────────────────────────────────────────────────────────────────
-    public decimal Dose { get; set; }
-    public MedicationDoseUnit DoseUnit { get; set; }
+    public decimal? Dose { get; set; }
+    public MedicationDoseUnit? DoseUnit { get; set; }
     public bool IsDoseEstimated { get; set; }
 
     // ── Administration ────────────────────────────────────────────────────────
@@ -25,5 +60,7 @@ public class MedicationLog
     public string? Notes { get; set; }
 
     // ── Navigation ────────────────────────────────────────────────────────────
+    public MedicationLog? StartEvent { get; set; }
+    public MedicationLog? RemovalEvent { get; set; }
     public Medication Medication { get; set; } = null!;
 }

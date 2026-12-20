@@ -24,6 +24,15 @@ public class Medication
     /// </summary>
     public string? BrandName { get; set; }
 
+    /// <summary>Stable substance identifier, independent of the product name.</summary>
+    public string? SubstanceCode { get; set; }
+    public string? DosageForm { get; set; }
+
+    /// <summary>Compound mass per one unit of the preparation, e.g. mg per tablet or mL.</summary>
+    public decimal? StrengthMg { get; set; }
+    public MedicationDoseUnit? StrengthPerUnit { get; set; }
+    public decimal? PatchReleaseMcgPerDay { get; set; }
+
     /// <summary>Pharmacological category of this medication.</summary>
     public MedicationCategory Category { get; set; }
 

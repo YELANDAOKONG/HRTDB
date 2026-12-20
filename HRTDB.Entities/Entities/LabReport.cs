@@ -4,7 +4,14 @@ namespace HRTDB.Entities.Entities;
 public class LabReport
 {
     public Guid Id { get; set; }
-    public DateOnly ReportDate { get; set; }
+    public DateOnly CollectionDate { get; set; }
+    public TimeOnly? CollectionTime { get; set; }
+    public string? TimeZoneId { get; set; }
+    public DateOnly? ReportDate { get; set; }
+    public TimeOnly? ReportTime { get; set; }
+    public string? Specimen { get; set; }
+    public string? SourceApp { get; set; }
+    public string? ExternalId { get; set; }
     public string? Laboratory { get; set; }
     public string? Notes { get; set; }
 

@@ -27,6 +27,54 @@ public sealed class HrtDbContext : DbContext
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ValidateEventTimesAsync(false, default).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        await ValidateEventTimesAsync(true, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private async Task ValidateEventTimesAsync(bool useAsync, CancellationToken cancellationToken)
+    {
+        var changes = ChangeTracker.Entries<MedicationLog>()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToArray();
+        var startIds = changes.Where(entry => entry.Entity.Route is
+                Domain.Enums.RouteOfAdministration.TransdermalPatch or Domain.Enums.RouteOfAdministration.Implant)
+            .Select(entry => entry.Entity.StartEventId ?? entry.Entity.Id)
+            .Distinct().ToArray();
+        if (startIds.Length == 0) return;
+
+        // Overlay pending edits so either endpoint can be corrected in the same save.
+        var query = MedicationLogs.AsNoTracking().Where(log => startIds.Contains(log.Id)
+            || (log.StartEventId.HasValue && startIds.Contains(log.StartEventId.Value)));
+        var events = useAsync
+            ? await query.ToDictionaryAsync(log => log.Id, cancellationToken)
+            : query.ToDictionary(log => log.Id);
+        foreach (var entry in changes)
+        {
+            if (entry.State == EntityState.Deleted)
+                events.Remove(entry.Entity.Id);
+            else
+                events[entry.Entity.Id] = entry.Entity;
+        }
+
+        foreach (var removal in events.Values)
+        {
+            if (removal.StartEventId is not Guid id || !events.TryGetValue(id, out var start))
+                continue;
+
+            if (removal.Date < start.Date || (removal.Date == start.Date && removal.Time < start.Time))
+                throw new InvalidOperationException("Removal cannot precede application or insertion.");
+        }
+    }
+
     // ── Configuration ─────────────────────────────────────────────────────────
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

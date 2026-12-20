@@ -9,7 +9,9 @@ internal sealed class LabItemConfiguration : IEntityTypeConfiguration<LabItem>
 {
     public void Configure(EntityTypeBuilder<LabItem> builder)
     {
-        builder.ToTable("LabItems");
+        builder.ToTable("LabItems", table => table.HasCheckConstraint("CK_LabResult",
+            "(Value IS NOT NULL AND (Unit IS NOT NULL OR length(trim(coalesce(ReportedUnit, ''))) > 0)) " +
+            "OR (Value IS NULL AND length(trim(coalesce(ReportedValue, ''))) > 0)"));
         builder.HasKey(i => i.Id);
 
         builder.Property(i => i.Value)

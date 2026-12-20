@@ -17,7 +17,8 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
         builder.Property(r => r.Notes)
                .HasMaxLength(4096);
 
-        builder.HasIndex(r => r.ReportDate);
+        builder.HasIndex(r => new { r.CollectionDate, r.CollectionTime });
+        builder.HasIndex(r => new { r.SourceApp, r.ExternalId }).IsUnique();
 
         builder.HasMany(r => r.Items)
                .WithOne(i => i.Report)

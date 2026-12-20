@@ -11,7 +11,12 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
 {
     public void Configure(EntityTypeBuilder<MedicationEntity> builder)
     {
-        builder.ToTable("Medications");
+        builder.ToTable("Medications", table => table.HasCheckConstraint("CK_MedicationStrength",
+            "(StrengthMg IS NULL AND StrengthPerUnit IS NULL OR " +
+            "StrengthMg IS NOT NULL AND CAST(StrengthMg AS REAL) > 0 AND StrengthPerUnit IS NOT NULL) " +
+            "AND (PatchReleaseMcgPerDay IS NULL OR CAST(PatchReleaseMcgPerDay AS REAL) > 0)"));
+        builder.Property(m => m.StrengthPerUnit).HasConversion<string>();
+        builder.HasIndex(m => m.SubstanceCode);
         builder.HasKey(m => m.Id);
 
         builder.Property(m => m.GenericName)

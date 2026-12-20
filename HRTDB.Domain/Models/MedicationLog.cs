@@ -39,14 +39,34 @@ public class MedicationLog
     /// reconstructing from memory).
     /// </summary>
     public bool IsTimestampEstimated { get; set; }
+    public string? TimeZoneId { get; set; }
+
+    public MedicationEventType EventType { get; set; }
+
+    /// <summary>Removal events reference the individual application or insertion.</summary>
+    public Guid? StartEventId { get; set; }
+
+    public string? AdministrationSite { get; set; }
+    public decimal? GelAreaCm2 { get; set; }
+    public decimal? GelWashAfterHours { get; set; }
+    public decimal? SublingualDurationMinutes { get; set; }
+    public decimal? PatchReleaseMcgPerDay { get; set; }
+    public decimal? PlannedWearHours { get; set; }
+
+    /// <summary>Mass of the administered compound before conversion to parent hormone.</summary>
+    public decimal? CompoundMassMg { get; set; }
+    public decimal? ActiveEquivalentMg { get; set; }
+
+    public string? SourceApp { get; set; }
+    public string? ExternalId { get; set; }
 
     // ── Dose ─────────────────────────────────────────────────────────────────
 
-    /// <summary>Numeric dose administered.</summary>
-    public decimal Dose { get; set; }
+    /// <summary>Original quantity. Record one device per start event and no dose on removal.</summary>
+    public decimal? Dose { get; set; }
 
     /// <summary>Unit corresponding to <see cref="Dose"/>.</summary>
-    public MedicationDoseUnit DoseUnit { get; set; }
+    public MedicationDoseUnit? DoseUnit { get; set; }
 
     /// <summary>
     /// <c>true</c> if the recorded dose is an approximation rather than a

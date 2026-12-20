@@ -14,8 +14,15 @@ public class LabItem
     public Guid MarkerId { get; set; }
 
     // ── Result ────────────────────────────────────────────────────────────────
-    public decimal Value { get; set; }
-    public LabUnit Unit { get; set; }
+    public decimal? Value { get; set; }
+    public LabUnit? Unit { get; set; }
+
+    /// <summary>Original result including any comparator or qualitative finding.</summary>
+    public string? ReportedValue { get; set; }
+    public string? ReportedUnit { get; set; }
+    public string? ReferenceRangeText { get; set; }
+    public string? AssayMethod { get; set; }
+    public bool ExcludeFromCalibration { get; set; }
 
     // ── Reference range ───────────────────────────────────────────────────────
     public decimal? RefRangeLow { get; set; }

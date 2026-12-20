@@ -27,5 +27,10 @@ public enum MedicationDoseUnit
     Gram,
 
     /// <summary>Individual sachets or packets.</summary>
-    Sachet
+    Sachet,
+    Tablet,
+    Capsule,
+    Spray,
+    Implant,
+    InternationalUnit
 }

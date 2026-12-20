@@ -11,6 +11,15 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
     {
         builder.ToTable("LabMarkers");
         builder.HasKey(m => m.Id);
+        builder.HasData(Domain.Models.BuiltInLabMarkers.Create().Select(marker => new LabMarker
+        {
+            Id = marker.Id,
+            Code = marker.Code,
+            DisplayName = marker.DisplayName,
+            DefaultUnit = marker.DefaultUnit,
+            Category = marker.Category,
+            IsBuiltIn = true
+        }));
 
         builder.Property(m => m.Code)
                .IsRequired()
