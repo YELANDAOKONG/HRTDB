@@ -55,6 +55,9 @@ public class MedicationLog
     public MedicationDoseUnit? DoseUnit { get; set; }
     public bool IsDoseEstimated { get; set; }
 
+    /// <summary>Administration confirmed with no known quantity or unit.</summary>
+    public bool IsDoseUnknown { get; set; }
+
     // ── Administration ────────────────────────────────────────────────────────
     public RouteOfAdministration Route { get; set; }
     public string? Notes { get; set; }

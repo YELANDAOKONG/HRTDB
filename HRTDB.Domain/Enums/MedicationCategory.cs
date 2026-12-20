@@ -14,11 +14,17 @@ public enum MedicationCategory
     /// <summary>Antiandrogens (e.g., cyproterone acetate, spironolactone, bicalutamide).</summary>
     Antiandrogen,
 
+    FiveAlphaReductaseInhibitor,
+
     /// <summary>Selective estrogen receptor modulators (e.g., raloxifene, tamoxifen).</summary>
     Serm,
 
-    /// <summary>GnRH analogues / puberty blockers (e.g., leuprolide, buserelin).</summary>
-    GnrhAnalogue,
+    GnrhAgonist,
+
+    GnrhAntagonist,
+
+    /// <summary>GnRH therapy recorded without a known mechanism.</summary>
+    UnspecifiedGnrhTherapy,
 
     /// <summary>Androgens (e.g., testosterone, DHEA — primarily for masculinizing HRT).</summary>
     Androgen,

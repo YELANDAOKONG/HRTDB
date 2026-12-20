@@ -25,7 +25,9 @@ public static class BuiltInLabMarkers
         Marker(16, "LDL-C", "LDL cholesterol", LabUnit.MmolPerL, LabMarkerCategory.Lipids),
         Marker(17, "HDL-C", "HDL cholesterol", LabUnit.MmolPerL, LabMarkerCategory.Lipids),
         Marker(18, "TG", "Triglycerides", LabUnit.MmolPerL, LabMarkerCategory.Lipids),
-        Marker(19, "GLU", "Glucose", LabUnit.MmolPerL, LabMarkerCategory.GlucoseMetabolism)
+        Marker(19, "GLU", "Glucose", LabUnit.MmolPerL, LabMarkerCategory.GlucoseMetabolism),
+        Marker(20, "E1", "Estrone", LabUnit.PgPerMl, LabMarkerCategory.SexHormones),
+        Marker(21, "UE3", "Unconjugated estriol", LabUnit.NgPerMl, LabMarkerCategory.SexHormones)
     ];
 
     private static LabMarker Marker(int id, string code, string name, LabUnit unit, LabMarkerCategory category)

@@ -6,6 +6,8 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class ActiveIngredient
 {
+    public string? SubstanceCode { get; set; }
+
     /// <summary>
     /// Name of the active substance.
     /// Examples: "Estradiol Benzoate", "Testosterone Enanthate", "Progesterone".

@@ -36,5 +36,8 @@ public enum RouteOfAdministration
     Intranasal,
 
     /// <summary>Surgically implanted pellet or rod.</summary>
-    Implant
+    Implant,
+
+    /// <summary>Injection recorded without a known anatomical route.</summary>
+    UnspecifiedInjection
 }

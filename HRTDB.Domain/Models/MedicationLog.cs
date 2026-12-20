@@ -74,6 +74,9 @@ public class MedicationLog
     /// </summary>
     public bool IsDoseEstimated { get; set; }
 
+    /// <summary>Administration confirmed with no known quantity or unit.</summary>
+    public bool IsDoseUnknown { get; set; }
+
     // ── Administration ───────────────────────────────────────────────────────
 
     /// <summary>Route by which the medication was administered.</summary>

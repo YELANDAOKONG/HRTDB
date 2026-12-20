@@ -14,8 +14,8 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
             table.HasCheckConstraint("CK_EventDose", """
                 CASE EventType
                     WHEN 'Administration' THEN Route NOT IN ('TransdermalPatch', 'Implant')
-                        AND Dose IS NOT NULL AND CAST(Dose AS REAL) > 0
-                        AND DoseUnit IS NOT NULL AND DoseUnit NOT IN ('Patch', 'Implant')
+                        AND (IsDoseUnknown OR (Dose IS NOT NULL AND CAST(Dose AS REAL) > 0
+                            AND DoseUnit IS NOT NULL AND DoseUnit NOT IN ('Patch', 'Implant')))
                         AND StartEventId IS NULL
                     WHEN 'PatchApplied' THEN Route = 'TransdermalPatch' AND StartEventId IS NULL
                         AND DoseUnit IS 'Patch' AND Dose IS NOT NULL AND CAST(Dose AS REAL) = 1
@@ -25,6 +25,10 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                     WHEN 'ImplantRemoved' THEN StartType IS 'ImplantInserted' AND Route = 'Implant' AND StartEventId IS NOT NULL
                     ELSE 0
                 END
+                """);
+            table.HasCheckConstraint("CK_UnknownDose", """
+                NOT IsDoseUnknown OR (EventType = 'Administration' AND NOT IsDoseEstimated
+                    AND Dose IS NULL AND DoseUnit IS NULL AND CompoundMassMg IS NULL AND ActiveEquivalentMg IS NULL)
                 """);
             table.HasCheckConstraint("CK_Removal", """
                 StartEventId IS NULL OR
