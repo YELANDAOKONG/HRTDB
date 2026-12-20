@@ -1,4 +1,5 @@
-using HRTDB.Domain.Enums;
+using HRTDB.Domain;
+using Newtonsoft.Json;
 using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -12,7 +13,12 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
         builder.ToTable("MedicationLogs", table =>
         {
             table.HasCheckConstraint("CK_EventDose", """
-                CASE EventType
+                CASE WHEN Status IN ('Missed', 'Skipped', 'Deferred', 'Cancelled') THEN
+                    EventType = 'Administration' AND StartEventId IS NULL AND Snapshot IS NULL
+                    AND Dose IS NULL AND DoseUnit IS NULL AND NOT IsDoseEstimated AND NOT IsDoseUnknown
+                    AND AdministrationSite IS NULL AND GelAreaCm2 IS NULL AND GelWashAfterHours IS NULL
+                    AND SublingualDurationMinutes IS NULL
+                WHEN Status = 'Completed' THEN CASE EventType
                     WHEN 'Administration' THEN Route NOT IN ('TransdermalPatch', 'Implant')
                         AND (IsDoseUnknown OR (Dose IS NOT NULL AND CAST(Dose AS REAL) > 0
                             AND DoseUnit IS NOT NULL AND DoseUnit NOT IN ('Patch', 'Implant')))
@@ -24,16 +30,22 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                     WHEN 'PatchRemoved' THEN StartType IS 'PatchApplied' AND Route = 'TransdermalPatch' AND StartEventId IS NOT NULL
                     WHEN 'ImplantRemoved' THEN StartType IS 'ImplantInserted' AND Route = 'Implant' AND StartEventId IS NOT NULL
                     ELSE 0
-                END
+                END ELSE 0 END
+                """);
+            table.HasCheckConstraint("CK_ScheduledDose", """
+                ((ScheduledDose IS NULL AND ScheduledDoseUnit IS NULL) OR
+                    (ScheduledDose IS NOT NULL AND CAST(ScheduledDose AS REAL) > 0 AND ScheduledDoseUnit IS NOT NULL))
+                AND ((Status = 'Deferred' AND DeferredUntil IS NOT NULL)
+                    OR (Status <> 'Deferred' AND DeferredUntil IS NULL))
+                AND (Status <> 'Completed' OR (StartEventId IS NULL) = (Snapshot IS NOT NULL))
                 """);
             table.HasCheckConstraint("CK_UnknownDose", """
                 NOT IsDoseUnknown OR (EventType = 'Administration' AND NOT IsDoseEstimated
-                    AND Dose IS NULL AND DoseUnit IS NULL AND CompoundMassMg IS NULL AND ActiveEquivalentMg IS NULL)
+                    AND Dose IS NULL AND DoseUnit IS NULL)
                 """);
             table.HasCheckConstraint("CK_Removal", """
                 StartEventId IS NULL OR
-                (StartEventId <> Id AND Dose IS NULL AND DoseUnit IS NULL AND NOT IsDoseEstimated
-                 AND CompoundMassMg IS NULL AND ActiveEquivalentMg IS NULL)
+                (StartEventId <> Id AND Dose IS NULL AND DoseUnit IS NULL AND NOT IsDoseEstimated)
                 """);
             table.HasCheckConstraint("CK_AdministrationDetails", """
                 (PatchReleaseMcgPerDay IS NULL OR (EventType = 'PatchApplied' AND CAST(PatchReleaseMcgPerDay AS REAL) > 0))
@@ -41,10 +53,13 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 AND (GelAreaCm2 IS NULL OR (Route = 'TransdermalGel' AND CAST(GelAreaCm2 AS REAL) > 0))
                 AND (GelWashAfterHours IS NULL OR (Route = 'TransdermalGel' AND CAST(GelWashAfterHours AS REAL) >= 0))
                 AND (SublingualDurationMinutes IS NULL OR (Route = 'Sublingual' AND CAST(SublingualDurationMinutes AS REAL) >= 0))
-                AND (CompoundMassMg IS NULL OR CAST(CompoundMassMg AS REAL) > 0)
-                AND (ActiveEquivalentMg IS NULL OR CAST(ActiveEquivalentMg AS REAL) > 0)
                 """);
         });
+        builder.Property(l => l.Status).HasConversion<string>();
+        builder.Property(l => l.ScheduledDoseUnit).HasConversion<string>();
+        builder.Property(l => l.Snapshot).HasConversion(
+            value => JsonConvert.SerializeObject(value, HrtDbJsonSettings.Default),
+            json => JsonConvert.DeserializeObject<Domain.Models.DoseSnapshot>(json, HrtDbJsonSettings.Default));
         builder.Property(l => l.EventType).HasConversion<string>();
 
         // Include the expected event type so a removal can only target its own kind of start.

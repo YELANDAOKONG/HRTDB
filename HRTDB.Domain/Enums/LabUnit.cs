@@ -69,7 +69,7 @@ public enum LabUnit
     /// <summary>International units per litre (IU/L). Used by some labs for FSH/LH.</summary>
     IuPerL,
 
-    /// <summary>Milli-international units per litre (mIU/L). Used for prolactin (WHO standard).</summary>
+    /// <summary>Milli-international units per litre (mIU/L). Used for prolactin.</summary>
     MiuPerL,
 
     // ── Equivalents ──────────────────────────────────────────────────────────

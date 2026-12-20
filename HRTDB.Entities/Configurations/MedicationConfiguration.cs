@@ -1,5 +1,6 @@
-using HRTDB.Domain.Enums;
-using HRTDB.Domain.Models;   // CompoundInfo, ActiveIngredient (owned entity value types)
+using HRTDB.Domain;
+using HRTDB.Domain.Models;
+using Newtonsoft.Json;
 using MedicationEntity = HRTDB.Entities.Entities.Medication;
 using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +12,8 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
 {
     public void Configure(EntityTypeBuilder<MedicationEntity> builder)
     {
-        builder.ToTable("Medications", table => table.HasCheckConstraint("CK_MedicationStrength",
-            "(StrengthMg IS NULL AND StrengthPerUnit IS NULL OR " +
-            "StrengthMg IS NOT NULL AND CAST(StrengthMg AS REAL) > 0 AND StrengthPerUnit IS NOT NULL) " +
-            "AND (PatchReleaseMcgPerDay IS NULL OR CAST(PatchReleaseMcgPerDay AS REAL) > 0)"));
-        builder.Property(m => m.StrengthPerUnit).HasConversion<string>();
+        builder.ToTable("Medications", table => table.HasCheckConstraint("CK_PatchRate",
+            "PatchReleaseMcgPerDay IS NULL OR CAST(PatchReleaseMcgPerDay AS REAL) > 0"));
         builder.HasIndex(m => m.SubstanceCode);
         builder.HasKey(m => m.Id);
 
@@ -38,21 +36,9 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
         builder.Property(m => m.Notes)
                .HasMaxLength(4096);
 
-        // CompoundInfo + its Ingredients list → single JSON column "CompoundInfo".
-        builder.OwnsOne(m => m.CompoundInfo, ci =>
-        {
-            ci.ToJson();
-
-            ci.Property(c => c.VehicleOrBase).HasMaxLength(1024);
-            ci.Property(c => c.BatchInfo).HasMaxLength(1024);
-            ci.Property(c => c.Notes).HasMaxLength(4096);
-
-            ci.OwnsMany(c => c.Ingredients, ai =>
-            {
-                ai.Property(a => a.SubstanceName).HasMaxLength(512);
-                ai.Property(a => a.ConcentrationUnit).HasMaxLength(64);
-            });
-        });
+        builder.Property(m => m.CompoundInfo).HasConversion(
+            value => JsonConvert.SerializeObject(value, HrtDbJsonSettings.Default),
+            json => JsonConvert.DeserializeObject<CompoundInfo>(json, HrtDbJsonSettings.Default));
 
         builder.HasMany<MedicationLogEntity>(m => m.MedicationLogs)
                .WithOne(l => l.Medication)

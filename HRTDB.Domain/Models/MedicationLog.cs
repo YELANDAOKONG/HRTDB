@@ -3,7 +3,7 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Domain.Models;
 
 /// <summary>
-/// Records a single administration event of a medication.
+/// Records a medication event or the outcome of a scheduled dose.
 /// </summary>
 /// <remarks>
 /// Timestamps use UTC <see cref="DateOnly"/> + optional <see cref="TimeOnly"/>.
@@ -41,7 +41,7 @@ public class MedicationLog
     public bool IsTimestampEstimated { get; set; }
     public string? TimeZoneId { get; set; }
 
-    public MedicationEventType EventType { get; set; }
+    public virtual MedicationEventType EventType { get; set; }
 
     /// <summary>Removal events reference the individual application or insertion.</summary>
     public Guid? StartEventId { get; set; }
@@ -53,9 +53,33 @@ public class MedicationLog
     public decimal? PatchReleaseMcgPerDay { get; set; }
     public decimal? PlannedWearHours { get; set; }
 
-    /// <summary>Mass of the administered compound before conversion to parent hormone.</summary>
-    public decimal? CompoundMassMg { get; set; }
-    public decimal? ActiveEquivalentMg { get; set; }
+    public MedicationStatus Status { get; set; }
+    public DateTimeOffset? ScheduledAt { get; set; }
+    public DateTimeOffset? DeferredUntil { get; set; }
+    public decimal? ScheduledDose { get; set; }
+    public MedicationDoseUnit? ScheduledDoseUnit { get; set; }
+
+    [Newtonsoft.Json.JsonProperty]
+    public DoseSnapshot? Snapshot { get; private set; }
+
+    /// <summary>Capture the product once. Dose corrections reuse its original formulation.</summary>
+    public void CaptureDose(Medication product)
+    {
+        if (product.Id != MedicationId)
+            throw new ArgumentException("Medication ID mismatch.", nameof(product));
+        if (Status != MedicationStatus.Completed ||
+            EventType is MedicationEventType.PatchRemoved or MedicationEventType.ImplantRemoved)
+        {
+            Snapshot = null;
+            return;
+        }
+
+        Snapshot = Snapshot?.MedicationId == MedicationId
+            ? Snapshot.WithDose(Dose, DoseUnit)
+            : DoseSnapshot.Capture(product, Dose, DoseUnit);
+        if (EventType == MedicationEventType.PatchApplied)
+            PatchReleaseMcgPerDay ??= Snapshot.PatchReleaseMcgPerDay;
+    }
 
     public string? SourceApp { get; set; }
     public string? ExternalId { get; set; }

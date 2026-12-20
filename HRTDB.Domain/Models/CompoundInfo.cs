@@ -1,27 +1,42 @@
+using System.Collections.Immutable;
+using HRTDB.Domain.Enums;
+
 namespace HRTDB.Domain.Models;
 
-/// <summary>
-/// Describes the formulation details of a compounded or DIY medication.
-/// Only used when <see cref="Medication.IsCompounded"/> is <c>true</c>.
-/// </summary>
-public class CompoundInfo
+/// <summary>Label and packaging data shared by manufactured and compounded preparations.</summary>
+public sealed record CompoundInfo
 {
-    /// <summary>
-    /// Carrier vehicle or base used in the preparation.
-    /// Examples: "Benzyl Benzoate / Castor Oil (BB/CO 20:80)",
-    ///           "MCT Oil", "Ethanol gel base".
-    /// </summary>
-    public string? VehicleOrBase { get; set; }
+    public string? VehicleOrBase { get; init; }
+    public string? BatchInfo { get; init; }
+    public string? Notes { get; init; }
+    public decimal? GramsPerPump { get; init; }
+    public decimal? MlPerPump { get; init; }
+    public decimal? GramsPerSachet { get; init; }
+    public decimal? ContainerVolumeMl { get; init; }
+    public decimal? ContainerWeightGrams { get; init; }
+    public ImmutableList<ActiveIngredient> Ingredients { get; init; } = [];
 
-    /// <summary>Active ingredients and their concentrations in this preparation.</summary>
-    public List<ActiveIngredient> Ingredients { get; set; } = [];
+    public void Validate()
+    {
+        if (GramsPerPump is <= 0 || MlPerPump is <= 0 || GramsPerSachet is <= 0 ||
+            ContainerVolumeMl is <= 0 || ContainerWeightGrams is <= 0)
+            throw new ArgumentException("Package quantities must be positive.");
 
-    /// <summary>
-    /// Batch identifier or sourcing note (e.g., brew date, supplier reference).
-    /// Useful for tracking across different home-brew batches.
-    /// </summary>
-    public string? BatchInfo { get; set; }
+        decimal totalMgPerGram = 0;
+        foreach (var ingredient in Ingredients)
+        {
+            if (string.IsNullOrWhiteSpace(ingredient.SubstanceName) || ingredient.Strength <= 0 ||
+                !Enum.IsDefined(ingredient.PerUnit) ||
+                ingredient.PerUnit is MedicationDoseUnit.Mg or MedicationDoseUnit.Mcg)
+                throw new ArgumentException("An ingredient requires a name, positive strength and preparation unit.");
 
-    /// <summary>Optional additional notes about the compound.</summary>
-    public string? Notes { get; set; }
+            if (ingredient.IsPercent && ingredient.PerUnit is not (MedicationDoseUnit.Gram or MedicationDoseUnit.Ml))
+                throw new ArgumentException("Percentage strengths require a gram or mL basis.");
+            if (ingredient.PerUnit == MedicationDoseUnit.Gram)
+                totalMgPerGram += ingredient.MilligramsPerUnit();
+        }
+
+        if (totalMgPerGram > 1000m)
+            throw new ArgumentException("Combined ingredient weight exceeds 100%.");
+    }
 }

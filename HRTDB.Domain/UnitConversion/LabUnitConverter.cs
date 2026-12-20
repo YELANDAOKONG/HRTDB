@@ -19,11 +19,10 @@ namespace HRTDB.Domain.UnitConversion;
 /// </remarks>
 public static class LabUnitConverter
 {
-    // ── Molecular weights (g/mol, PubChem average mass) ──────────────────────
+    // ── Molecular weights (g/mol) ──────────────────────
 
     /// <summary>
     /// Molecular weights (g/mol) for common HRT-related analytes.
-    /// Source: PubChem average molecular mass values.
     /// </summary>
     public static class MolecularWeights
     {
@@ -67,7 +66,7 @@ public static class LabUnitConverter
     public static class ClinicalIuFactors
     {
         /// <summary>
-        /// Prolactin (PRL) — WHO 3rd IS 84/500 standard.
+        /// Prolactin (PRL), assay-specific activity factor.
         /// Commonly cited as 1 ng/mL = 21.2 mIU/L, which equals 21,200 IU/g.
         /// </summary>
         public const decimal Prolactin = 21200m;

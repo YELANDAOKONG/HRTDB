@@ -28,9 +28,6 @@ public class Medication
     public string? SubstanceCode { get; set; }
     public string? DosageForm { get; set; }
 
-    /// <summary>Compound mass per one unit of the preparation, e.g. mg per tablet or mL.</summary>
-    public decimal? StrengthMg { get; set; }
-    public MedicationDoseUnit? StrengthPerUnit { get; set; }
     public decimal? PatchReleaseMcgPerDay { get; set; }
 
     /// <summary>Pharmacological category of this medication.</summary>
@@ -39,17 +36,9 @@ public class Medication
     /// <summary>Routes of administration typically used with this medication.</summary>
     public List<RouteOfAdministration> CommonRoutes { get; set; } = [];
 
-    /// <summary>
-    /// Indicates this is a compounded, DIY, or community-sourced preparation
-    /// rather than a commercially manufactured product.
-    /// When <c>true</c>, <see cref="CompoundInfo"/> should be populated.
-    /// </summary>
     public bool IsCompounded { get; set; }
 
-    /// <summary>
-    /// Detailed formulation information for compounded / DIY preparations.
-    /// <c>null</c> when <see cref="IsCompounded"/> is <c>false</c>.
-    /// </summary>
+    /// <summary>Optional formulation and package details for any product.</summary>
     public CompoundInfo? CompoundInfo { get; set; }
 
     /// <summary>Optional free-text notes (e.g., sourcing, storage conditions).</summary>

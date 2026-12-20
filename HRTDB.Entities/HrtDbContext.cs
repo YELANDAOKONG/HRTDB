@@ -29,22 +29,51 @@ public sealed class HrtDbContext : DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        ValidateEventTimesAsync(false, default).GetAwaiter().GetResult();
+        PrepareMedicationChangesAsync(false, default).GetAwaiter().GetResult();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        await ValidateEventTimesAsync(true, cancellationToken);
+        await PrepareMedicationChangesAsync(true, cancellationToken);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private async Task ValidateEventTimesAsync(bool useAsync, CancellationToken cancellationToken)
+    private async Task PrepareMedicationChangesAsync(bool useAsync, CancellationToken cancellationToken)
     {
         var changes = ChangeTracker.Entries<MedicationLog>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
+        var products = ChangeTracker.Entries<Medication>().ToDictionary(entry => entry.Entity.Id);
+        foreach (var product in products.Values)
+        {
+            if (product.State is EntityState.Added or EntityState.Modified)
+                product.Entity.CompoundInfo?.Validate();
+        }
+
+        var writes = changes.Where(entry => entry.State is EntityState.Added or EntityState.Modified)
+            .Select(entry => entry.Entity).ToArray();
+        var missing = writes.Select(log => log.MedicationId).Distinct()
+            .Where(id => !products.ContainsKey(id)).ToArray();
+        if (missing.Length > 0)
+        {
+            var medications = Medications.Where(product => missing.Contains(product.Id)).AsTracking();
+            if (useAsync)
+                await medications.LoadAsync(cancellationToken);
+            else
+                medications.Load();
+        }
+
+        foreach (var log in writes)
+        {
+            if (log.DeferredUntil <= log.ScheduledAt)
+                throw new InvalidOperationException("Deferral must be later than the scheduled time.");
+            var product = Medications.Local.FindEntry(log.MedicationId)?.Entity
+                ?? throw new InvalidOperationException("Medication not found.");
+            log.CaptureDose(product);
+        }
+
         var startIds = changes.Where(entry => entry.Entity.Route is
                 Domain.Enums.RouteOfAdministration.TransdermalPatch or Domain.Enums.RouteOfAdministration.Implant)
             .Select(entry => entry.Entity.StartEventId ?? entry.Entity.Id)
