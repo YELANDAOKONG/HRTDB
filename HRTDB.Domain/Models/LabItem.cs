@@ -6,11 +6,8 @@ namespace HRTDB.Domain.Models;
 /// A single analyte measurement within a <see cref="LabReport"/>.
 /// Use the reported text for qualitative or censored results.
 /// </summary>
-public class LabItem
+public class LabItem : TrackedRecord
 {
-    /// <summary>Unique identifier for this item.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>
     /// Reference to the <see cref="LabMarker"/> that identifies which analyte was measured.
     /// </summary>
@@ -29,7 +26,11 @@ public class LabItem
     public string? ReportedUnit { get; set; }
     public string? ReferenceRangeText { get; set; }
     public string? AssayMethod { get; set; }
-    public bool ExcludeFromCalibration { get; set; }
+    public decimal? DetectionLimit { get; set; }
+    public decimal? QuantificationLimit { get; set; }
+    public CalibrationReview CalibrationReview { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNotes { get; set; }
 
     // ── Reference range ───────────────────────────────────────────────────────
 

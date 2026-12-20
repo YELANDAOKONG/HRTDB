@@ -3,10 +3,8 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Entities.Entities;
 
 /// <summary>EF Core entity mirroring <see cref="Domain.Models.LabItem"/>.</summary>
-public class LabItem
+public class LabItem : HRTDB.Domain.Models.TrackedRecord
 {
-    public Guid Id { get; set; }
-
     /// <summary>Foreign key to <see cref="LabReport"/>.</summary>
     public Guid ReportId { get; set; }
 
@@ -22,7 +20,11 @@ public class LabItem
     public string? ReportedUnit { get; set; }
     public string? ReferenceRangeText { get; set; }
     public string? AssayMethod { get; set; }
-    public bool ExcludeFromCalibration { get; set; }
+    public decimal? DetectionLimit { get; set; }
+    public decimal? QuantificationLimit { get; set; }
+    public CalibrationReview CalibrationReview { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNotes { get; set; }
 
     // ── Reference range ───────────────────────────────────────────────────────
     public decimal? RefRangeLow { get; set; }

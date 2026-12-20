@@ -3,11 +3,8 @@ namespace HRTDB.Domain.Models;
 /// <summary>
 /// Records a user's daily journal entry and optional mood score.
 /// </summary>
-public class JournalRecord
+public class JournalRecord : TrackedRecord
 {
-    /// <summary>Unique identifier for this journal entry.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     // ── Timestamp ────────────────────────────────────────────────────────────
 
     /// <summary>UTC calendar date of the journal entry.</summary>

@@ -4,11 +4,8 @@ namespace HRTDB.Domain.Models;
 /// Represents a single laboratory report (e.g., a blood test result sheet).
 /// Each report contains one or more <see cref="LabItem"/> measurements.
 /// </summary>
-public class LabReport
+public class LabReport : TrackedRecord
 {
-    /// <summary>Unique identifier for this report.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>UTC sample collection date. Times are UTC when known.</summary>
     public DateOnly CollectionDate { get; set; }
     public TimeOnly? CollectionTime { get; set; }

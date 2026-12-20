@@ -27,7 +27,15 @@ public static class BuiltInLabMarkers
         Marker(18, "TG", "Triglycerides", LabUnit.MmolPerL, LabMarkerCategory.Lipids),
         Marker(19, "GLU", "Glucose", LabUnit.MmolPerL, LabMarkerCategory.GlucoseMetabolism),
         Marker(20, "E1", "Estrone", LabUnit.PgPerMl, LabMarkerCategory.SexHormones),
-        Marker(21, "UE3", "Unconjugated estriol", LabUnit.NgPerMl, LabMarkerCategory.SexHormones)
+        Marker(21, "UE3", "Unconjugated estriol", LabUnit.NgPerMl, LabMarkerCategory.SexHormones),
+        Marker(22, "DHT", "Dihydrotestosterone", LabUnit.NgPerDl, LabMarkerCategory.SexHormones),
+        Marker(23, "DHEA-S", "Dehydroepiandrosterone sulfate", LabUnit.UgPerDl, LabMarkerCategory.SexHormones),
+        Marker(24, "ALB", "Albumin", LabUnit.GPerL, LabMarkerCategory.LiverFunction),
+        Marker(25, "GGT", "Gamma-glutamyl transferase", LabUnit.UPerL, LabMarkerCategory.LiverFunction),
+        Marker(26, "TC", "Total cholesterol", LabUnit.MmolPerL, LabMarkerCategory.Lipids),
+        Marker(27, "HbA1c", "Glycated hemoglobin", LabUnit.Percentage, LabMarkerCategory.GlucoseMetabolism),
+        Marker(28, "PLT", "Platelet count", LabUnit.NumberPerMicroL, LabMarkerCategory.BloodCount),
+        Marker(29, "WBC", "White blood cell count", LabUnit.NumberPerMicroL, LabMarkerCategory.BloodCount)
     ];
 
     private static LabMarker Marker(int id, string code, string name, LabUnit unit, LabMarkerCategory category)

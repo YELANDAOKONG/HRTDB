@@ -3,9 +3,8 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Entities.Entities;
 
 /// <summary>EF Core entity mirroring <see cref="Domain.Models.GeneralMeasurementRecord"/>.</summary>
-public class GeneralMeasurementRecord
+public class GeneralMeasurementRecord : HRTDB.Domain.Models.TrackedRecord
 {
-    public Guid Id { get; set; }
     public DateOnly Date { get; set; }
     public TimeOnly? Time { get; set; }
     public GeneralMeasurementType Type { get; set; }

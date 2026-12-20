@@ -6,11 +6,8 @@ namespace HRTDB.Domain.Models;
 /// Defines a medication (pharmaceutical or compounded/DIY) that can be referenced
 /// in <see cref="MedicationLog"/> entries.
 /// </summary>
-public class Medication
+public class Medication : TrackedRecord
 {
-    /// <summary>Unique identifier for this medication definition.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>
     /// International non-proprietary name (INN) or generic substance name.
     /// Example: "Estradiol Valerate", "Testosterone Cypionate".

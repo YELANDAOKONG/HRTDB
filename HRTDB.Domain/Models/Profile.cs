@@ -6,11 +6,8 @@ namespace HRTDB.Domain.Models;
 /// Represents the single user profile for the HRTDB database.
 /// All dates and times stored here are calendar-only (no time component needed).
 /// </summary>
-public class Profile
+public class Profile : TrackedRecord
 {
-    /// <summary>Unique identifier for this profile.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>Display name chosen by the user.</summary>
     public string DisplayName { get; set; } = string.Empty;
 

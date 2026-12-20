@@ -1,9 +1,8 @@
 namespace HRTDB.Entities.Entities;
 
 /// <summary>EF Core entity mirroring <see cref="Domain.Models.LabReport"/>.</summary>
-public class LabReport
+public class LabReport : HRTDB.Domain.Models.TrackedRecord
 {
-    public Guid Id { get; set; }
     public DateOnly CollectionDate { get; set; }
     public TimeOnly? CollectionTime { get; set; }
     public string? TimeZoneId { get; set; }

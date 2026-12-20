@@ -5,11 +5,8 @@ namespace HRTDB.Domain.Models;
 /// <see cref="LabReport"/>. Built-in markers cover common HRT-related tests;
 /// users may add custom markers for less common analytes.
 /// </summary>
-public class LabMarker
+public class LabMarker : TrackedRecord
 {
-    /// <summary>Unique identifier for this marker definition.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>
     /// Short code used to identify the marker.
     /// Examples: "E2", "T", "FSH", "LH", "PRL", "SHBG", "TSH", "HCT".
@@ -23,7 +20,8 @@ public class LabMarker
     public string DisplayName { get; set; } = string.Empty;
 
     /// <summary>The unit most commonly reported by laboratories for this marker.</summary>
-    public Enums.LabUnit DefaultUnit { get; set; }
+    public Enums.LabUnit? DefaultUnit { get; set; }
+    public string? CustomUnit { get; set; }
 
     /// <summary>Broad category this marker belongs to.</summary>
     public Enums.LabMarkerCategory Category { get; set; }

@@ -3,18 +3,15 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Domain.Models;
 
 /// <summary>
-/// Records a body height and/or weight measurement at a point in time.
-/// Either or both measurements may be recorded; fields are nullable to allow
+/// Records height, weight and body circumferences at a point in time.
+/// Measurements are optional individually to allow
 /// recording only one value per entry.
 /// </summary>
 /// <remarks>
 /// Timestamps use UTC <see cref="DateOnly"/> + optional <see cref="TimeOnly"/>.
 /// </remarks>
-public class BodyMeasurementRecord
+public class BodyMeasurementRecord : TrackedRecord
 {
-    /// <summary>Unique identifier for this measurement entry.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     // ── Timestamp ────────────────────────────────────────────────────────────
 
     /// <summary>UTC calendar date of the measurement.</summary>
@@ -54,8 +51,12 @@ public class BodyMeasurementRecord
     /// </summary>
     public MassUnit? WeightUnit { get; set; }
 
-    // ── Meta ──────────────────────────────────────────────────────────────────
+    /// <summary>All circumferences in this reading use the same unit.</summary>
+    public decimal? Bust { get; set; }
+    public decimal? Underbust { get; set; }
+    public decimal? Waist { get; set; }
+    public decimal? Hips { get; set; }
+    public LengthUnit? CircumferenceUnit { get; set; }
 
-    /// <summary>Optional free-text notes.</summary>
     public string? Notes { get; set; }
 }

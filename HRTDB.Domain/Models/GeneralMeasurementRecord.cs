@@ -13,11 +13,8 @@ namespace HRTDB.Domain.Models;
 /// <para/>
 /// Timestamps use UTC <see cref="DateOnly"/> + optional <see cref="TimeOnly"/>.
 /// </remarks>
-public class GeneralMeasurementRecord
+public class GeneralMeasurementRecord : TrackedRecord
 {
-    /// <summary>Unique identifier for this measurement entry.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     // ── Timestamp ────────────────────────────────────────────────────────────
 
     /// <summary>UTC calendar date of the measurement.</summary>

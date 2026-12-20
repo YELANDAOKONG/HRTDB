@@ -1,10 +1,8 @@
 namespace HRTDB.Entities.Entities;
 
 /// <summary>EF Core entity mirroring <see cref="Domain.Models.JournalRecord"/>.</summary>
-public class JournalRecord
+public class JournalRecord : HRTDB.Domain.Models.TrackedRecord
 {
-    public Guid Id { get; set; }
-
     public DateOnly Date { get; set; }
     public TimeOnly? Time { get; set; }
 

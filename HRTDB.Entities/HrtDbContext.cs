@@ -1,3 +1,5 @@
+using HRTDB.Entities.Configurations;
+using Models = HRTDB.Domain.Models;
 using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +10,7 @@ namespace HRTDB.Entities;
 /// The caller is responsible for supplying <see cref="DbContextOptions{TContext}"/>
 /// (e.g., configuring the SQLite connection string and any provider-specific options).
 /// </summary>
-public sealed class HrtDbContext : DbContext
+public sealed partial class HrtDbContext : DbContext
 {
     public HrtDbContext(DbContextOptions<HrtDbContext> options) : base(options) { }
 
@@ -27,6 +29,17 @@ public sealed class HrtDbContext : DbContext
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
 
+    public DbSet<Models.MedicationPlan> MedicationPlans => Set<Models.MedicationPlan>();
+    public DbSet<Models.PlanDose> PlanDoses => Set<Models.PlanDose>();
+    public DbSet<Models.InventoryLot> InventoryLots => Set<Models.InventoryLot>();
+    public DbSet<Models.MedicalEvent> MedicalEvents => Set<Models.MedicalEvent>();
+    public DbSet<Models.SymptomDefinition> SymptomDefinitions => Set<Models.SymptomDefinition>();
+    public DbSet<Models.SymptomRecord> SymptomRecords => Set<Models.SymptomRecord>();
+    public DbSet<Models.Attachment> Attachments => Set<Models.Attachment>();
+    public DbSet<Models.PersonalPkModel> PersonalPkModels => Set<Models.PersonalPkModel>();
+    public DbSet<Models.PkParameter> PkParameters => Set<Models.PkParameter>();
+    public DbSet<Models.PkObservation> PkObservations => Set<Models.PkObservation>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         PrepareMedicationChangesAsync(false, default).GetAwaiter().GetResult();
@@ -42,6 +55,8 @@ public sealed class HrtDbContext : DbContext
 
     private async Task PrepareMedicationChangesAsync(bool useAsync, CancellationToken cancellationToken)
     {
+        PrepareRecords();
+        await ValidateObservationsAsync(useAsync, cancellationToken);
         var changes = ChangeTracker.Entries<MedicationLog>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
@@ -111,6 +126,7 @@ public sealed class HrtDbContext : DbContext
         // Apply all IEntityTypeConfiguration<T> classes in this assembly automatically.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HrtDbContext).Assembly);
 
+        modelBuilder.ConfigureTracking();
         base.OnModelCreating(modelBuilder);
     }
 }

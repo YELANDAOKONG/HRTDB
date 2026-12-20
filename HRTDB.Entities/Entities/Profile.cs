@@ -3,9 +3,8 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Entities.Entities;
 
 /// <summary>EF Core entity mirroring <see cref="Domain.Models.Profile"/>.</summary>
-public class Profile
+public class Profile : HRTDB.Domain.Models.TrackedRecord
 {
-    public Guid Id { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public DateOnly DateOfBirth { get; set; }
     public BiologicalSex Agab { get; set; }

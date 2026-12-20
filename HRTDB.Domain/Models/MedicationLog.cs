@@ -12,11 +12,8 @@ namespace HRTDB.Domain.Models;
 /// Similarly, use <see cref="IsDoseEstimated"/> when the exact dose was not measured
 /// (e.g., a forgotten or reconstructed entry).
 /// </remarks>
-public class MedicationLog
+public class MedicationLog : TrackedRecord
 {
-    /// <summary>Unique identifier for this log entry.</summary>
-    public Guid Id { get; set; } = Guid.NewGuid();
-
     /// <summary>
     /// Reference to the <see cref="Medication"/> that was administered.
     /// </summary>
@@ -54,10 +51,24 @@ public class MedicationLog
     public decimal? PlannedWearHours { get; set; }
 
     public MedicationStatus Status { get; set; }
+    public Guid? PlanDoseId { get; set; }
     public DateTimeOffset? ScheduledAt { get; set; }
     public DateTimeOffset? DeferredUntil { get; set; }
     public decimal? ScheduledDose { get; set; }
     public MedicationDoseUnit? ScheduledDoseUnit { get; set; }
+
+    /// <summary>Copy a planned occurrence without assuming it was taken.</summary>
+    public void LinkSchedule(ScheduledDose scheduled)
+    {
+        if (MedicationId != Guid.Empty && MedicationId != scheduled.MedicationId)
+            throw new ArgumentException("Scheduled medication mismatch.", nameof(scheduled));
+        MedicationId = scheduled.MedicationId;
+        PlanDoseId = scheduled.PlanDoseId;
+        ScheduledAt = scheduled.ScheduledAt;
+        ScheduledDose = scheduled.Quantity;
+        ScheduledDoseUnit = scheduled.Unit;
+        Route = scheduled.Route;
+    }
 
     [Newtonsoft.Json.JsonProperty]
     public DoseSnapshot? Snapshot { get; private set; }
