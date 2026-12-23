@@ -407,16 +407,55 @@ public sealed class EstimationTests
         Assert.True(refreshed.At(at).Exogenous < replay.At(at).Exogenous);
     }
 
+    [Theory]
+    [InlineData(4, .0075, .01)]
+    [InlineData(5, .03, .04)]
+    [InlineData(9, .03, .04)]
+    [InlineData(10, .06, .11)]
+    [InlineData(14, .06, .11)]
+    [InlineData(15, .1125, .18)]
+    public void Sublingual_DefaultUsesKiraHoldTiersOnlyForE2(int minutes, double kiraFraction, double recorderFraction)
+    {
+        var e2 = Direct(Sublingual, "E2", 1);
+        e2.SublingualDurationMinutes = minutes;
+        var ev = Direct(Sublingual, "EV", 1);
+        ev.SublingualDurationMinutes = minutes;
+        var request = Request();
+        var baseline = HormoneEstimator.Run(request, [e2, ev]);
+        var recorder = HormoneEstimator.Run(request with { ParameterSetId = "Recorder" }, [e2, ev]);
+        var kira = HormoneEstimator.Run(request with { ParameterSetId = "Kira" }, [e2]);
+
+        Assert.Equal("HRTDB", baseline.ParameterSet.Id);
+        var baselineE2 = Assert.Single(baseline.AppliedParameters, applied => applied.LogId == e2.Id).Route;
+        var recorderE2 = Assert.Single(recorder.AppliedParameters, applied => applied.LogId == e2.Id).Route;
+        Assert.Equal(kiraFraction, baselineE2.FastFraction);
+        Assert.Equal(kiraFraction, Assert.Single(kira.AppliedParameters).Route.FastFraction);
+        Assert.Equal(recorderFraction, recorderE2.FastFraction);
+        Assert.Equal(recorderE2.SlowRate, baselineE2.SlowRate);
+        Assert.Equal(recorderE2.FastEliminationRate, baselineE2.FastEliminationRate);
+        Assert.Equal(recorderE2.SwallowedRecyclingExposure, baselineE2.SwallowedRecyclingExposure);
+        var baselineEv = Assert.Single(baseline.AppliedParameters, applied => applied.LogId == ev.Id).Route;
+        Assert.Equal(recorderFraction, baselineEv.FastFraction);
+        Assert.Equal(Assert.Single(recorder.AppliedParameters, applied => applied.LogId == ev.Id).Route, baselineEv);
+    }
+
     [Fact]
-    public void Sublingual_HoldTime_ChangesTheMucosalBranch()
+    public void Sublingual_DefaultUsesRecorderRatesAndRespectsAnExplicitMucosalFraction()
     {
         var dose = Direct(Sublingual, "E2", 1);
-        dose.SublingualDurationMinutes = 2;
-        var quick = HormoneEstimator.Run(Request(), [dose]);
         dose.SublingualDurationMinutes = 10;
-        var standard = HormoneEstimator.Run(Request(), [dose]);
+        var request = Request();
+        var baseline = HormoneEstimator.Run(request, [dose]);
+        var adjusted = HormoneEstimator.Run(request with
+        {
+            RouteAdjustments = [new("E2", Sublingual, "Synthetic fraction override") { FastFraction = .08 }],
+        }, [dose]);
 
-        Assert.InRange(standard.At(Start.AddHours(1)).Exogenous / quick.At(Start.AddHours(1)).Exogenous, 4, 10);
+        var fast = Bateman(1, 1.8, .41);
+        var slow = .03 * Bateman(1, .32, .41);
+        var at = Start.AddHours(1);
+        Assert.Equal((.06 * fast + .94 * slow) * 1e6 / 140, baseline.At(at).Exogenous, 8);
+        Assert.Equal((.08 * fast + .92 * slow) * 1e6 / 140, adjusted.At(at).Exogenous, 8);
     }
 
     [Fact]

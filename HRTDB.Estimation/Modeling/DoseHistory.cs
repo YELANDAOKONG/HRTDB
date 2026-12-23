@@ -219,7 +219,7 @@ internal sealed class DoseHistory
                 return;
             }
 
-            if (adjustment?.FastFraction is null && _parameterSet.Sublingual is { } tiers)
+            if (adjustment?.FastFraction is null && (parameters.SublingualHoldTiers ?? _parameterSet.Sublingual) is { } tiers)
             {
                 parameters = parameters with { FastFraction = tiers.FractionAt(log.SublingualDurationMinutes.Value) };
             }

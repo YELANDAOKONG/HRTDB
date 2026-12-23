@@ -17,6 +17,8 @@ internal static class ReferenceParameterSets
     private const string Oyama = "Oyama: src/domain/constants.ts and route modules";
     private const string Featherline = "Featherline: PkSimulation.kt, PkCatalog";
 
+    internal static SublingualTiers KiraHoldTiers { get; } = new(.0075, .03, .06, .1125);
+
     internal static ImmutableArray<ParameterSet> Create(ImmutableArray<RouteParameters> recorderEntries, SublingualTiers standardTiers) =>
     [
         new(new("Recorder", "HRT-Recorder", "HRT-Recorder 6136f48",
@@ -36,9 +38,9 @@ internal static class ReferenceParameterSets
             [.. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
                 EstradiolRoute(Kira, "E2", TransdermalPatch, 0, 1),
-                SublingualRoute(Kira, "E2", .06, .045, fastElimination: 1.2, recycling: .004),
-                SublingualRoute(Kira, "EV", .06, .045, fastElimination: 1.2, recycling: .004)],
-            new(.0075, .03, .06, .1125), LayeredGelRoute(Kira), NamedGels(Kira)),
+                SublingualRoute(Kira, "E2", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004),
+                SublingualRoute(Kira, "EV", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004)],
+            KiraHoldTiers, LayeredGelRoute(Kira), NamedGels(Kira)),
         new(new("Oyama", "Oyama's HRT Tracker", "Oyama e019def",
                 "E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
             OyamaEntries(), standardTiers),

@@ -21,4 +21,6 @@ public sealed record RouteParameters(string CompoundCode, Hormone Hormone, Route
 
     /// <summary>Requires an oil preparation; an ingredient-only dose without vehicle details is warned.</summary>
     public bool RequiresOilVehicle { get; init; }
+
+    internal SublingualTiers? SublingualHoldTiers { get; init; }
 }

@@ -68,7 +68,7 @@ Without an explicit endogenous baseline the curve represents only the modeled co
 
 Select population priors independently of the model and calibration with `EstimationRequest.ParameterSetId`, for example `"Kira"`. See `HRTDB.Estimation.Parameters.ParameterCatalog.AvailableSets` for the registered IDs. Omitting the selection uses the `HRTDB` baseline. There is no fallback to another set or model when the selected set does not cover a preparation. The result reports `ParameterSet` metadata and `AppliedParameters` per modeled ingredient, including resolved rates, exposure adjustments, and patch or gel inputs. Run-wide amplitude is reported separately.
 
-When upgrading, keep the parameter set ID and remove assignments to `ParameterSetVersion` and reads of the result's `ParameterVersion` or `ParameterSet.Version`. The parameter values and default curves have not changed.
+When upgrading, keep the parameter set ID and remove assignments to `ParameterSetVersion` and reads of the result's `ParameterVersion` or `ParameterSet.Version`. The `HRTDB` baseline now uses Kira's hold-time fractions for sublingual E2 only; the other kinetics and sublingual EV are unchanged. Existing E2 logs do not need to be edited, but their estimated curves can change.
 
 `EstimationRequest.RouteAdjustments` applies source-labeled, run-local changes before calibration. `CalibrationOptions` controls bounds, robust error scale, and evidence gates. Neither changes the selected parameter set. `AbsorptionEvidence` explains why an absorption fit was or was not identified. Experimental EU depots and uncertain sublingual or layered gel exposures still return curves with dose diagnostics; these warnings are distinct from incomplete history.
 

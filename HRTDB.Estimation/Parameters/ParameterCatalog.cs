@@ -44,8 +44,21 @@ public static class ParameterCatalog
     /// <summary>Route priors for the default HRTDB set.</summary>
     public static ImmutableArray<RouteParameters> Entries { get; } =
     [
-        .. _recorderEntries.Select(entry => entry is { CompoundCode: "EV", Route: Oral }
-            ? entry with { HydrolysisRate = .07, Source = Recorder + "; HRTDB oral EV transit" } : entry),
+        .. _recorderEntries.Select(entry => entry switch
+        {
+            { CompoundCode: "EV", Route: Oral } => entry with
+            {
+                HydrolysisRate = .07,
+                Source = Recorder + "; HRTDB oral EV transit",
+            },
+            { CompoundCode: "E2", Route: Sublingual } => entry with
+            {
+                FastFraction = ReferenceParameterSets.KiraHoldTiers.Standard,
+                SublingualHoldTiers = ReferenceParameterSets.KiraHoldTiers,
+                Source = Recorder + "; Kira: src/pk/vendor/pk.ts (hold tiers only)",
+            },
+            _ => entry,
+        }),
         Injection("EU", Hormone.Estradiol, 1, .00082, 0, 2, .41, .542, Transmtf),
         Injection("TC", Hormone.Testosterone, .35, .008, .0009, .06, .03, .06775603562678995,
             Subcutaneous, SubcutaneousInjection),
@@ -64,8 +77,8 @@ public static class ParameterCatalog
 
     private static readonly ImmutableArray<ParameterSet> _sets =
     [
-        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def",
-                "The original HRTDB population priors and preparation restrictions."),
+        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def; Kira d9967b0",
+                "Mixed population priors with Kira hold tiers for sublingual E2; existing preparation restrictions."),
             Entries, StandardTiers, LayeredGelRoute("Transmtf: pk.ts, CorePK and GEL_PRODUCTS"), LayeredGels),
         .. ReferenceParameterSets.Create(_recorderEntries, StandardTiers),
     ];
