@@ -11,7 +11,6 @@ namespace HRTDB.Estimation.Parameters;
 // Product restrictions and single-depot reduction are HRTDB choices; see REFERENCES.md.
 public static class ParameterCatalog
 {
-    public const string Version = "1.0.0";
     public const string DefaultId = "HRTDB";
 
     private const string Recorder = "HRT-Recorder: PKSharedCatalog.json and PKcore.swift";
@@ -65,7 +64,7 @@ public static class ParameterCatalog
 
     private static readonly ImmutableArray<ParameterSet> _sets =
     [
-        new(new(DefaultId, Version, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def",
+        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def",
                 "The original HRTDB population priors and preparation restrictions."),
             Entries, StandardTiers, LayeredGelRoute("Transmtf: pk.ts, CorePK and GEL_PRODUCTS"), LayeredGels),
         .. ReferenceParameterSets.Create(_recorderEntries, StandardTiers),
@@ -73,8 +72,7 @@ public static class ParameterCatalog
 
     public static ImmutableArray<ParameterSetInfo> AvailableSets { get; } = [.. _sets.Select(set => set.Info)];
 
-    internal static ParameterSet? Find(string id, string version) =>
-        _sets.FirstOrDefault(set => set.Info.Id == id && set.Info.Version == version);
+    internal static ParameterSet? Find(string id) => _sets.FirstOrDefault(set => set.Info.Id == id);
 
     internal static bool IsDepot(RouteOfAdministration route) => route is IntramuscularInjection or SubcutaneousInjection;
 

@@ -13,7 +13,6 @@ public sealed record EstimationRequest(Guid ProfileId, Hormone Hormone, DateTime
     Guid? LabMarkerId = null, double? Baseline = null)
 {
     public string ParameterSetId { get; init; } = ParameterCatalog.DefaultId;
-    public string ParameterSetVersion { get; init; } = ParameterCatalog.Version;
     public ImmutableArray<RouteAdjustment> RouteAdjustments { get; init; } = [];
     public CalibrationOptions CalibrationOptions { get; init; } = new();
 }

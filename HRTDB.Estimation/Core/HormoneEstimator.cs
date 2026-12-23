@@ -35,8 +35,8 @@ public static class HormoneEstimator
             throw new ArgumentException("Calibration options contain invalid bounds or evidence limits.", nameof(request));
         }
 
-        var parameterSet = ParameterCatalog.Find(request.ParameterSetId, request.ParameterSetVersion)
-            ?? throw new ArgumentException("Provide a registered parameter set ID and version.", nameof(request));
+        var parameterSet = ParameterCatalog.Find(request.ParameterSetId)
+            ?? throw new ArgumentException("Provide a registered parameter set ID.", nameof(request));
         var adjustments = ValidateAdjustments(request, parameterSet);
         request = request with { AsOf = request.AsOf.ToUniversalTime() };
         var history = new DoseHistory(request, medicationLogs, parameterSet, adjustments);

@@ -57,23 +57,23 @@ public sealed class EstimationTests
 
         Assert.Empty(single.DoseDiagnostics);
         Assert.InRange(single.At(at).Exogenous, 100, dual.At(at).Exogenous - 30);
-        Assert.Equal(ParameterCatalog.Version, single.ParameterVersion);
+        Assert.Equal(dual.ParameterSet, single.ParameterSet);
         Assert.NotEqual(dual.Request.Model, single.Request.Model);
     }
 
     [Fact]
-    public void ParameterSets_RequireAnExactKnownIdentityAndKeepTheDefaultCurve()
+    public void ParameterSets_RequireAKnownIdAndKeepTheDefaultCurve()
     {
         var request = Request();
         var dose = Direct(IntramuscularInjection, "EV", 5);
         var defaultResult = HormoneEstimator.Run(request, [dose]);
-        var explicitDefault = HormoneEstimator.Run(request with { ParameterSetId = "HRTDB", ParameterSetVersion = "1.0.0" }, [dose]);
+        var explicitDefault = HormoneEstimator.Run(request with { ParameterSetId = "HRTDB" }, [dose]);
 
         Assert.Equal(defaultResult.At(Start.AddHours(48)), explicitDefault.At(Start.AddHours(48)));
+        Assert.Equal(defaultResult.ParameterSet, explicitDefault.ParameterSet);
         Assert.Equal(explicitDefault.ParameterSet, Assert.Single(ParameterCatalog.AvailableSets, set => set.Id == "HRTDB"));
         Assert.Equal(6, ParameterCatalog.AvailableSets.Length);
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { ParameterSetId = "Unknown" }, [dose]));
-        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { ParameterSetVersion = "2.0.0" }, [dose]));
     }
 
     [Theory]

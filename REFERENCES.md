@@ -60,7 +60,7 @@ The model, parameter set and calibration are independently identified in `Estima
 
 ### Selectable parameter sets
 
-Each ID below has a separately pinned HRTDB version `1.0.0`. Pair the ID and version explicitly to replay a comparison. A set contains the full numerical priors for each combination it supports; it need not cover every hormone, route, or preparation. Missing rows do not inherit from `HRTDB`. The same HRTDB kernels, dose conversion, cutoff and calibration rules apply to each set.
+Select a parameter set by ID alone. A set contains the full numerical priors for each combination it supports; it need not cover every hormone, route, or preparation. Missing rows do not inherit from `HRTDB`. The same HRTDB kernels, dose conversion, cutoff and calibration rules apply to each set.
 
 | ID | Priors and differences that affect comparisons |
 | --- | --- |

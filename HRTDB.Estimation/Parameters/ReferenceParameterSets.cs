@@ -12,7 +12,6 @@ namespace HRTDB.Estimation.Parameters;
 // Oyama src/domain/constants.ts and route modules; Featherline PkSimulation.kt. See REFERENCES.md for revisions and limits.
 internal static class ReferenceParameterSets
 {
-    private const string InitialVersion = "1.0.0";
     private const string Transmtf = "Transmtf: pk.ts";
     private const string Kira = "Kira: src/pk/vendor/pk.ts";
     private const string Oyama = "Oyama: src/domain/constants.ts and route modules";
@@ -20,11 +19,11 @@ internal static class ReferenceParameterSets
 
     internal static ImmutableArray<ParameterSet> Create(ImmutableArray<RouteParameters> recorderEntries, SublingualTiers standardTiers) =>
     [
-        new(new("Recorder", InitialVersion, "HRT-Recorder", "HRT-Recorder 6136f48",
+        new(new("Recorder", "HRT-Recorder", "HRT-Recorder 6136f48",
                 "E2 and T population PK; labeled patches, TLANDO and AndroGel 1.62%. No SC depot or layered gel."),
             [.. recorderEntries.Select(entry => entry is { CompoundCode: "EC", Route: IntramuscularInjection }
                 ? entry with { RequiresOilVehicle = true } : entry)], standardTiers),
-        new(new("Transmtf", InitialVersion, "Transmtf HRT Tracker", "Transmtf 8c9abdd",
+        new(new("Transmtf", "Transmtf HRT Tracker", "Transmtf 8c9abdd",
                 "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T."),
             [.. EstradiolDepots(Transmtf, eb: .1092, ev: .0623, ec: .1173, en: .12),
                 EstradiolRoute(Transmtf, "E2", Oral, .32, .03), EstradiolRoute(Transmtf, "EV", Oral, .05, .03),
@@ -32,7 +31,7 @@ internal static class ReferenceParameterSets
                 SublingualRoute(Transmtf, "E2", .11, .32),
                 SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
             standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
-        new(new("Kira", InitialVersion, "Kira HRT Tracker", "Kira d9967b0",
+        new(new("Kira", "Kira HRT Tracker", "Kira d9967b0",
                 "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T or low-weight volume correction."),
             [.. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
@@ -40,10 +39,10 @@ internal static class ReferenceParameterSets
                 SublingualRoute(Kira, "E2", .06, .045, fastElimination: 1.2, recycling: .004),
                 SublingualRoute(Kira, "EV", .06, .045, fastElimination: 1.2, recycling: .004)],
             new(.0075, .03, .06, .1125), LayeredGelRoute(Kira), NamedGels(Kira)),
-        new(new("Oyama", InitialVersion, "Oyama's HRT Tracker", "Oyama e019def",
+        new(new("Oyama", "Oyama's HRT Tracker", "Oyama e019def",
                 "E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
             OyamaEntries(), standardTiers),
-        new(new("Featherline", InitialVersion, "Featherline", "Featherline 41490a5",
+        new(new("Featherline", "Featherline", "Featherline 41490a5",
                 "Active E2 runtime priors only. Fixed default sublingual fraction, labeled patches and first-order gel."),
             [.. EstradiolDepots(Featherline, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Featherline, "E2", Oral, .045, .03), EstradiolRoute(Featherline, "EV", Oral, .045, .03),

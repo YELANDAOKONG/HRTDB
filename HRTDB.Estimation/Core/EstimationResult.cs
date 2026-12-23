@@ -33,7 +33,6 @@ public sealed class EstimationResult
     public LabUnit Unit { get; }
     public string ModelVersion => "1.2.0";
     public ParameterSetInfo ParameterSet { get; }
-    public string ParameterVersion => ParameterSet.Version;
     public string CalibrationVersion => "1.2.0";
     public CalibrationStatus CalibrationStatus { get; }
     public double Amplitude { get; }
