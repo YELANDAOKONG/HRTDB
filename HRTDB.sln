@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Cryptography", "HRTDB
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Cryptography.Tests", "HRTDB.Cryptography.Tests\HRTDB.Cryptography.Tests.csproj", "{DCE97782-B493-464C-B99B-DCC83E04ACEC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Domain.Tests", "HRTDB.Domain.Tests\HRTDB.Domain.Tests.csproj", "{5A9201D1-5F39-44E2-81AC-56963E5189FB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -80,6 +82,18 @@ Global
 		{DCE97782-B493-464C-B99B-DCC83E04ACEC}.Release|x64.Build.0 = Release|Any CPU
 		{DCE97782-B493-464C-B99B-DCC83E04ACEC}.Release|x86.ActiveCfg = Release|Any CPU
 		{DCE97782-B493-464C-B99B-DCC83E04ACEC}.Release|x86.Build.0 = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|x64.Build.0 = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Debug|x86.Build.0 = Debug|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|x64.ActiveCfg = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|x64.Build.0 = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|x86.ActiveCfg = Release|Any CPU
+		{5A9201D1-5F39-44E2-81AC-56963E5189FB}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
