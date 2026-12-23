@@ -4,8 +4,6 @@ using Newtonsoft.Json;
 
 namespace HRTDB.Domain.Models;
 
-public enum StockAction { Receipt, Use, Loss, Recount }
-
 public sealed class InventoryLot : TrackedRecord
 {
     public Guid ProfileId { get; init; }

@@ -54,6 +54,18 @@ public sealed class MedicationPlanTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void OccurrencesOn_NonPositiveInterval_RejectsInvalidRecurrenceBeforeSaving(int intervalDays)
+    {
+        var dose = DoseAt(8);
+        dose.IntervalDays = intervalDays;
+        var plan = new MedicationPlan { StartsOn = _startsOn, Doses = [dose] };
+
+        Assert.Throws<InvalidOperationException>(() => plan.OccurrencesOn(_startsOn).ToArray());
+    }
+
+    [Theory]
     [InlineData(2, true, false)]
     [InlineData(3, false, false)]
     [InlineData(4, true, true)]

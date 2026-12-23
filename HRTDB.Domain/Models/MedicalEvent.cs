@@ -1,10 +1,5 @@
 namespace HRTDB.Domain.Models;
 
-public enum MedicalEventType
-{
-    Other, Surgery, Gonadectomy, TherapyStarted, TherapyPaused, TherapyResumed, RegimenChanged, TherapyStopped
-}
-
 public sealed class MedicalEvent : TrackedRecord
 {
     public Guid ProfileId { get; init; }
