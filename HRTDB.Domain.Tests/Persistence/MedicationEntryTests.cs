@@ -103,6 +103,91 @@ public sealed class MedicationEntryTests
         db.ChangeTracker.Clear();
         Assert.Equal(1.2m, Assert.Single((await db.MedicationLogs.FindAsync(gel.Id))!.Snapshot!.Ingredients).CompoundMassMg);
         Assert.Equal([2m, 1m], (await db.MedicationLogs.FindAsync(oral.Id))!.Snapshot!.Ingredients.Select(item => item.CompoundMassMg));
+
+        var error = await Assert.ThrowsAsync<SqliteException>(() => db.MedicationLogs.Where(log => log.Id == oral.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(log => log.InventoryLotId, (Guid?)Guid.NewGuid())));
+        Assert.Contains("CK_InventoryLotUsage", error.Message);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_InventoryLotLink_RoundTripsWithoutChangingStock()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample product" };
+        var lot = new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id, Unit = MedicationDoseUnit.Tablet };
+        var receipt = new StockEntry(Guid.NewGuid(), new DateTimeOffset(_date, new TimeOnly(8, 0), TimeSpan.Zero), StockAction.Receipt, 5m);
+        lot.Record(receipt);
+        var log = new MedicationLog
+        {
+            ProfileId = profile.Id, MedicationId = product.Id, InventoryLotId = lot.Id,
+            Date = _date, Route = RouteOfAdministration.Oral, Dose = 1m, DoseUnit = MedicationDoseUnit.Tablet,
+        };
+        db.AddRange(profile, product, lot, MedicationLogEntity.FromDomain(log));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var storedLog = await db.MedicationLogs.SingleAsync();
+        var storedLot = await db.InventoryLots.SingleAsync();
+        Assert.Equal(lot.Id, storedLog.ToDomain().InventoryLotId);
+        Assert.Null(storedLot.BatchNumber);
+        Assert.Equal(receipt, Assert.Single(storedLot.Entries));
+        Assert.Equal(receipt.Quantity, storedLot.Remaining);
+
+        var error = await Assert.ThrowsAsync<SqliteException>(() => db.InventoryLots.ExecuteDeleteAsync());
+        Assert.Contains("FOREIGN KEY constraint failed", error.Message);
+
+        storedLog.InventoryLotId = null;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Null((await db.MedicationLogs.SingleAsync()).InventoryLotId);
+        Assert.Equal(receipt, Assert.Single((await db.InventoryLots.SingleAsync()).Entries));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveChangesAsync_InventoryLotForDifferentMedication_RejectsSameAndDifferentOwners(bool sameOwner)
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var lotOwner = sameOwner ? profile : new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample product" };
+        var otherProduct = new Medication { ProfileId = lotOwner.Id, GenericName = "Other product" };
+        var lot = new InventoryLot { ProfileId = lotOwner.Id, MedicationId = otherProduct.Id, Unit = MedicationDoseUnit.Tablet };
+        db.AddRange(profile, lotOwner, product, otherProduct, lot);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var log = ForProduct(product, RouteOfAdministration.Oral, MedicationDoseUnit.Tablet);
+        log.InventoryLotId = lot.Id;
+        db.Add(log);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(ForeignKeyConstraint, Assert.IsType<SqliteException>(error.InnerException).SqliteExtendedErrorCode);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_MissedDoseCannotReferenceAnInventoryLot()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample product" };
+        var lot = new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id, Unit = MedicationDoseUnit.Tablet };
+        db.AddRange(profile, product, lot, new MedicationLogEntity
+        {
+            ProfileId = profile.Id, MedicationId = product.Id, InventoryLotId = lot.Id,
+            Date = _date, Route = RouteOfAdministration.Oral, Status = MedicationStatus.Missed,
+        });
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Contains("CK_InventoryLotUsage", Assert.IsType<SqliteException>(error.InnerException).Message);
     }
 
     [Theory]

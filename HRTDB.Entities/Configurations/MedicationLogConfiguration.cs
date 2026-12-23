@@ -47,6 +47,10 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                     THEN {nameof(MedicationLog.DeviceMedicationId)} IS MedicationId
                     ELSE {nameof(MedicationLog.DeviceMedicationId)} = '{Guid.Empty:D}' END
                 """);
+            table.HasCheckConstraint("CK_InventoryLotUsage", """
+                InventoryLotId IS NULL OR (MedicationId IS NOT NULL AND Status = 'Completed'
+                    AND EventType IN ('Administration', 'PatchApplied', 'ImplantInserted'))
+                """);
             table.HasCheckConstraint("CK_UnknownDose", """
                 NOT IsDoseUnknown OR (EventType = 'Administration' AND NOT IsDoseEstimated
                     AND Dose IS NULL AND DoseUnit IS NULL)

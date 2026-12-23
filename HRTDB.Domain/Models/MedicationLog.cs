@@ -30,6 +30,7 @@ public class MedicationLog : TrackedRecord
         ArchivedAt = source.ArchivedAt;
         ProfileId = source.ProfileId;
         _medicationId = source.MedicationId;
+        InventoryLotId = source.InventoryLotId;
         Date = source.Date;
         Time = source.Time;
         IsTimestampEstimated = source.IsTimestampEstimated;
@@ -68,6 +69,9 @@ public class MedicationLog : TrackedRecord
         get => _medicationId;
         set => _medicationId = value;
     }
+
+    /// <summary>Optional inventory lot used for the completed dose. This reference does not change stock.</summary>
+    public Guid? InventoryLotId { get; set; }
 
     // ── Timestamp ────────────────────────────────────────────────────────────
 
@@ -201,6 +205,11 @@ public class MedicationLog : TrackedRecord
 
     private void RequireDirectAdministration()
     {
+        if (InventoryLotId.HasValue)
+        {
+            throw new InvalidOperationException("A direct administration cannot reference an inventory lot.");
+        }
+
         if (MedicationId.HasValue || PlanDoseId.HasValue || StartEventId.HasValue || Status != MedicationStatus.Completed ||
             EventType != MedicationEventType.Administration || !Enum.IsDefined(Route) ||
             Route is RouteOfAdministration.TransdermalPatch or RouteOfAdministration.Implant)

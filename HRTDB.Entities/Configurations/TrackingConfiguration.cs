@@ -38,6 +38,10 @@ internal static class TrackingConfiguration
         lots.HasProfile();
         lots.HasOne<Medication>().WithMany().HasForeignKey(l => new { l.MedicationId, l.ProfileId })
             .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
+        logs.HasOne<InventoryLot>().WithMany()
+            .HasForeignKey(l => new { l.InventoryLotId, l.ProfileId, l.MedicationId })
+            .HasPrincipalKey(l => new { l.Id, l.ProfileId, l.MedicationId })
+            .OnDelete(DeleteBehavior.Restrict);
         lots.Property(l => l.Unit).HasConversion<string>();
         lots.Property(l => l.Entries).HasConversion(
             entries => JsonConvert.SerializeObject(entries, HrtDbJsonSettings.Default),

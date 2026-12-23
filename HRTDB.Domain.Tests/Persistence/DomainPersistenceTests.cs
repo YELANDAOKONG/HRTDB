@@ -186,25 +186,33 @@ public sealed class DomainPersistenceTests
         await db.Database.EnsureCreatedAsync();
         var profile = new Profile();
         var product = new Medication { ProfileId = profile.Id, GenericName = "Sample device" };
+        var lot = new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id, Unit = unit };
         var start = new MedicationLog
         {
             ProfileId = profile.Id, MedicationId = product.Id, Date = new DateOnly(2026, 12, 23),
-            EventType = startType, Route = route, Dose = 1, DoseUnit = unit,
+            EventType = startType, Route = route, Dose = 1, DoseUnit = unit, InventoryLotId = lot.Id,
         };
         var removal = new MedicationLog
         {
             ProfileId = profile.Id, MedicationId = product.Id, Date = start.Date.AddDays(1),
             EventType = removalType, Route = route, StartEventId = start.Id,
         };
-        db.AddRange(profile, product, MedicationLogEntity.FromDomain(removal), MedicationLogEntity.FromDomain(start));
+        db.AddRange(profile, product, lot, MedicationLogEntity.FromDomain(removal), MedicationLogEntity.FromDomain(start));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
         var stored = await db.MedicationLogs.Include(row => row.StartEvent).SingleAsync(row => row.Id == removal.Id);
         Assert.Equal(startType, stored.StartType);
-        Assert.Equal(start.Id, Assert.IsType<MedicationLogEntity>(stored.StartEvent).Id);
+        var storedStart = Assert.IsType<MedicationLogEntity>(stored.StartEvent);
+        Assert.Equal(start.Id, storedStart.Id);
+        Assert.Equal(lot.Id, storedStart.InventoryLotId);
+        Assert.Null(stored.InventoryLotId);
         Assert.Equal(removalType, stored.ToDomain().EventType);
         Assert.Null(stored.Snapshot);
+
+        var error = await Assert.ThrowsAsync<SqliteException>(() => db.MedicationLogs.Where(log => log.Id == removal.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(log => log.InventoryLotId, (Guid?)lot.Id)));
+        Assert.Contains("CK_InventoryLotUsage", error.Message);
 
         db.ChangeTracker.Clear();
         var duplicate = new MedicationLog(removal) { Id = Guid.NewGuid() };

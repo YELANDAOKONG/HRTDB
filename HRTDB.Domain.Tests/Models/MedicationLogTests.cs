@@ -139,6 +139,15 @@ public sealed class MedicationLogTests
     }
 
     [Fact]
+    public void CaptureDirectDose_InventoryLotIsSet_RejectsDirectEntry()
+    {
+        var log = new MedicationLog { InventoryLotId = Guid.NewGuid() };
+
+        Assert.Throws<InvalidOperationException>(() => log.CaptureDirectDose([new("Sample ingredient", null, 1m)]));
+        Assert.Null(log.Snapshot);
+    }
+
+    [Fact]
     public void CaptureDirectDose_DirectSnapshotCannotSilentlyBecomeAPlanOutcome()
     {
         var log = new MedicationLog();
