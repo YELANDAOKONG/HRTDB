@@ -1,7 +1,7 @@
-using HRTDB.Domain.Enums;
-using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using HRTDB.Domain.Models;
 
 namespace HRTDB.Entities.Configurations;
 

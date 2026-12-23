@@ -1,16 +1,16 @@
-using HRTDB.Domain;
-using HRTDB.Domain.Models;
-using Newtonsoft.Json;
-using MedicationEntity = HRTDB.Entities.Entities.Medication;
-using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Newtonsoft.Json;
+
+using HRTDB.Domain;
+using HRTDB.Domain.Models;
+using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
 
 namespace HRTDB.Entities.Configurations;
 
-internal sealed class MedicationConfiguration : IEntityTypeConfiguration<MedicationEntity>
+internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medication>
 {
-    public void Configure(EntityTypeBuilder<MedicationEntity> builder)
+    public void Configure(EntityTypeBuilder<Medication> builder)
     {
         builder.ToTable("Medications", table => table.HasCheckConstraint("CK_PatchRate",
             "PatchReleaseMcgPerDay IS NULL OR CAST(PatchReleaseMcgPerDay AS REAL) > 0"));
@@ -40,7 +40,7 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
             value => JsonConvert.SerializeObject(value, HrtDbJsonSettings.Default),
             json => JsonConvert.DeserializeObject<CompoundInfo>(json, HrtDbJsonSettings.Default));
 
-        builder.HasMany<MedicationLogEntity>(m => m.MedicationLogs)
+        builder.HasMany<MedicationLogEntity>()
                .WithOne(l => l.Medication)
                .HasForeignKey(l => l.MedicationId)
                .OnDelete(DeleteBehavior.Restrict);

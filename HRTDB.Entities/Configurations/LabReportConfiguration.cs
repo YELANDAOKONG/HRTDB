@@ -1,6 +1,7 @@
-using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using HRTDB.Domain.Models;
 
 namespace HRTDB.Entities.Configurations;
 
@@ -21,7 +22,7 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
         builder.HasIndex(r => new { r.SourceApp, r.ExternalId }).IsUnique();
 
         builder.HasMany(r => r.Items)
-               .WithOne(i => i.Report)
+               .WithOne()
                .HasForeignKey(i => i.ReportId)
                .OnDelete(DeleteBehavior.Cascade);
     }

@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using JournalRecordEntity = HRTDB.Entities.Entities.JournalRecord;
+
+using HRTDB.Domain.Models;
 
 namespace HRTDB.Entities.Configurations;
 
-internal sealed class JournalRecordConfiguration : IEntityTypeConfiguration<JournalRecordEntity>
+internal sealed class JournalRecordConfiguration : IEntityTypeConfiguration<JournalRecord>
 {
-    public void Configure(EntityTypeBuilder<JournalRecordEntity> builder)
+    public void Configure(EntityTypeBuilder<JournalRecord> builder)
     {
         builder.ToTable("JournalRecords");
         builder.HasKey(j => j.Id);

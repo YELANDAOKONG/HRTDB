@@ -19,6 +19,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\HRTDB.Domain\HRTDB.Domain.csproj" />
+      <ProjectReference Include="..\HRTDB.Entities\HRTDB.Entities.csproj" />
     </ItemGroup>
 
 </Project>

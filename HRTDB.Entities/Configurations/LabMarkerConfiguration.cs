@@ -1,7 +1,7 @@
-using HRTDB.Domain.Enums;
-using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using HRTDB.Domain.Models;
 
 namespace HRTDB.Entities.Configurations;
 
@@ -11,15 +11,7 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
     {
         builder.ToTable("LabMarkers");
         builder.HasKey(m => m.Id);
-        builder.HasData(Domain.Models.BuiltInLabMarkers.Create().Select(marker => new LabMarker
-        {
-            Id = marker.Id,
-            Code = marker.Code,
-            DisplayName = marker.DisplayName,
-            DefaultUnit = marker.DefaultUnit,
-            Category = marker.Category,
-            IsBuiltIn = true
-        }));
+        builder.HasData(BuiltInLabMarkers.Create());
 
         builder.Property(m => m.Code)
                .IsRequired()
@@ -40,8 +32,8 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
         // Code should be unique across all markers.
         builder.HasIndex(m => m.Code).IsUnique();
 
-        builder.HasMany(m => m.LabItems)
-               .WithOne(i => i.Marker)
+        builder.HasMany<LabItem>()
+               .WithOne()
                .HasForeignKey(i => i.MarkerId)
                .OnDelete(DeleteBehavior.Restrict);
     }

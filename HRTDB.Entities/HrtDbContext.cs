@@ -1,7 +1,8 @@
-using HRTDB.Entities.Configurations;
-using Models = HRTDB.Domain.Models;
-using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
+
+using HRTDB.Domain.Models;
+using HRTDB.Entities.Configurations;
+using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
 
 namespace HRTDB.Entities;
 
@@ -19,7 +20,7 @@ public sealed partial class HrtDbContext : DbContext
     public DbSet<Profile> Profiles => Set<Profile>();
 
     public DbSet<Medication> Medications => Set<Medication>();
-    public DbSet<MedicationLog> MedicationLogs => Set<MedicationLog>();
+    public DbSet<MedicationLogEntity> MedicationLogs => Set<MedicationLogEntity>();
 
     public DbSet<LabMarker> LabMarkers => Set<LabMarker>();
     public DbSet<LabReport> LabReports => Set<LabReport>();
@@ -29,16 +30,16 @@ public sealed partial class HrtDbContext : DbContext
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
 
-    public DbSet<Models.MedicationPlan> MedicationPlans => Set<Models.MedicationPlan>();
-    public DbSet<Models.PlanDose> PlanDoses => Set<Models.PlanDose>();
-    public DbSet<Models.InventoryLot> InventoryLots => Set<Models.InventoryLot>();
-    public DbSet<Models.MedicalEvent> MedicalEvents => Set<Models.MedicalEvent>();
-    public DbSet<Models.SymptomDefinition> SymptomDefinitions => Set<Models.SymptomDefinition>();
-    public DbSet<Models.SymptomRecord> SymptomRecords => Set<Models.SymptomRecord>();
-    public DbSet<Models.Attachment> Attachments => Set<Models.Attachment>();
-    public DbSet<Models.PersonalPkModel> PersonalPkModels => Set<Models.PersonalPkModel>();
-    public DbSet<Models.PkParameter> PkParameters => Set<Models.PkParameter>();
-    public DbSet<Models.PkObservation> PkObservations => Set<Models.PkObservation>();
+    public DbSet<MedicationPlan> MedicationPlans => Set<MedicationPlan>();
+    public DbSet<PlanDose> PlanDoses => Set<PlanDose>();
+    public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
+    public DbSet<MedicalEvent> MedicalEvents => Set<MedicalEvent>();
+    public DbSet<SymptomDefinition> SymptomDefinitions => Set<SymptomDefinition>();
+    public DbSet<SymptomRecord> SymptomRecords => Set<SymptomRecord>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<PersonalPkModel> PersonalPkModels => Set<PersonalPkModel>();
+    public DbSet<PkParameter> PkParameters => Set<PkParameter>();
+    public DbSet<PkObservation> PkObservations => Set<PkObservation>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -57,7 +58,7 @@ public sealed partial class HrtDbContext : DbContext
     {
         PrepareRecords();
         await ValidateObservationsAsync(useAsync, cancellationToken);
-        var changes = ChangeTracker.Entries<MedicationLog>()
+        var changes = ChangeTracker.Entries<MedicationLogEntity>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
         var products = ChangeTracker.Entries<Medication>().ToDictionary(entry => entry.Entity.Id);

@@ -14,6 +14,49 @@ namespace HRTDB.Domain.Models;
 /// </remarks>
 public class MedicationLog : TrackedRecord
 {
+    private MedicationEventType _eventType;
+
+    public MedicationLog() { }
+
+    /// <summary>Copies the event, including its original dose snapshot.</summary>
+    public MedicationLog(MedicationLog source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        Id = source.Id;
+        CreatedAt = source.CreatedAt;
+        UpdatedAt = source.UpdatedAt;
+        ArchivedAt = source.ArchivedAt;
+        MedicationId = source.MedicationId;
+        Date = source.Date;
+        Time = source.Time;
+        IsTimestampEstimated = source.IsTimestampEstimated;
+        TimeZoneId = source.TimeZoneId;
+        _eventType = source.EventType;
+        StartEventId = source.StartEventId;
+        AdministrationSite = source.AdministrationSite;
+        GelAreaCm2 = source.GelAreaCm2;
+        GelWashAfterHours = source.GelWashAfterHours;
+        SublingualDurationMinutes = source.SublingualDurationMinutes;
+        PatchReleaseMcgPerDay = source.PatchReleaseMcgPerDay;
+        PlannedWearHours = source.PlannedWearHours;
+        Status = source.Status;
+        PlanDoseId = source.PlanDoseId;
+        ScheduledAt = source.ScheduledAt;
+        DeferredUntil = source.DeferredUntil;
+        ScheduledDose = source.ScheduledDose;
+        ScheduledDoseUnit = source.ScheduledDoseUnit;
+        Snapshot = source.Snapshot;
+        SourceApp = source.SourceApp;
+        ExternalId = source.ExternalId;
+        Dose = source.Dose;
+        DoseUnit = source.DoseUnit;
+        IsDoseEstimated = source.IsDoseEstimated;
+        IsDoseUnknown = source.IsDoseUnknown;
+        Route = source.Route;
+        Notes = source.Notes;
+    }
+
     /// <summary>
     /// Reference to the <see cref="Medication"/> that was administered.
     /// </summary>
@@ -38,7 +81,11 @@ public class MedicationLog : TrackedRecord
     public bool IsTimestampEstimated { get; set; }
     public string? TimeZoneId { get; set; }
 
-    public virtual MedicationEventType EventType { get; set; }
+    public virtual MedicationEventType EventType
+    {
+        get => _eventType;
+        set => _eventType = value;
+    }
 
     /// <summary>Removal events reference the individual application or insertion.</summary>
     public Guid? StartEventId { get; set; }

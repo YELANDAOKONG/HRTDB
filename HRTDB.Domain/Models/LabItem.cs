@@ -8,6 +8,9 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class LabItem : TrackedRecord
 {
+    /// <summary>Identifies the report that contains this result.</summary>
+    public Guid ReportId { get; set; }
+
     /// <summary>
     /// Reference to the <see cref="LabMarker"/> that identifies which analyte was measured.
     /// </summary>
