@@ -1,6 +1,6 @@
 # HRTDB General Data Protocol
 
-**Status: Draft.** The current protocol version is `0.0.0.0`.
+**Status: Draft.** The current protocol version is `0.0.0.0`. Earlier forms of this draft are not compatibility targets; validate against the schema below, not just the version tuple.
 
 This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON and YAML represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
@@ -27,12 +27,12 @@ This specification defines a portable, lossless export of one HRTDB dataset. An 
 | `Uuid` | Hyphenated hexadecimal UUID string in `8-4-4-4-12` form. Write lowercase; accept either hex case and compare by UUID value. |
 | `Date` | Gregorian date string, `YYYY-MM-DD`, with year 0001–9999 and no time or offset. |
 | `Time` | Time-of-day string, `HH:mm:ss.fffffff` (24-hour clock, exactly seven fractional digits, no offset). |
-| `DateTimeOffset` | Gregorian timestamp string `YYYY-MM-DDTHH:mm:ss[.fraction]Z` or `YYYY-MM-DDTHH:mm:ss[.fraction]±HH:mm`, with one to seven fractional digits when present. Seconds are 00–59; the offset is within ±14 hours. Both the local time and the equivalent UTC time must fall in years 0001–9999. Preserve the stored offset and instant. |
+| `DateTimeOffset` | Gregorian instant string `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, with one to seven fractional digits when present and seconds 00–59. Writers emit UTC with `Z`. Readers also accept `±HH:mm` within ±14 hours and normalize to UTC without changing the instant. Both the input time and its UTC equivalent must fall in years 0001–9999. |
 | `Bytes` | Canonical standard Base64 string (RFC 4648), with required padding where applicable, zero unused pad bits, and no whitespace. Reject noncanonical encodings. |
 | Enum name | String matching a token in [Enumerations](#enumerations), including case. |
 | `Type[]` | Array of non-null elements of the specified type. |
 
-`MedicationLog.Date` and `Time`, measurement and journal date/time pairs, and `LabReport.CollectionDate` and `CollectionTime` use UTC when a time is known. Preserve `LabReport.ReportDate` and `ReportTime` as recorded. A date without a time remains date-only; do not infer midnight. `PlanDose.LocalTime` is local to its parent `MedicationPlan.TimeZoneId`. Preserve `TimeZoneId` values without changing their spelling or using them to reinterpret stored UTC values.
+Medication log, measurement, journal, and lab collection and report date/time pairs use the UTC date and time when the time is known. A date without a time remains date-only; do not infer midnight. `PlanDose.UtcTime`, recurrence weekdays, and the plan and dose recurrence dates are all interpreted in UTC. The snapshot does not store time zone identifiers.
 
 ## Snapshot
 
@@ -55,7 +55,7 @@ This specification defines a portable, lossless export of one HRTDB dataset. An 
 | `Attachments` | `Attachment[]` |
 | `PersonalPkModels` | `PersonalPkModel[]` |
 
-An export contains all records in the dataset, including archived records and both built-in and custom lab markers present in the dataset. There may be zero, one, or multiple profiles. Profiles are not parents of the other collections; the Domain has no profile ownership key. Write an empty array for each collection with no records. Partial exports are not defined.
+An export contains all records in the dataset, including archived records and both built-in and custom lab markers present in the dataset. There may be zero, one, or multiple profiles. Records with a `ProfileId` reference a profile in the same snapshot; the root collections remain flat. Write an empty array for each collection with no records. Partial exports are not defined.
 
 ### GeneralVersion
 
@@ -67,31 +67,31 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 
 | Tracked record | Additional members |
 | --- | --- |
-| `Profile` | `DisplayName: String`, `DateOfBirth: Date`, `Agab: BiologicalSex`, `HrtType: HrtType`, `HrtStartDate: Date?`, `Notes: String?` |
-| `Medication` | `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `DosageForm: String?`, `PatchReleaseMcgPerDay: Decimal?`, `Category: MedicationCategory`, `CommonRoutes: RouteOfAdministration[]`, `IsCompounded: Boolean`, `CompoundInfo: CompoundInfo?`, `Notes: String?` |
-| `MedicationLog` | `MedicationId: Uuid`, `Date: Date`, `Time: Time?`, `IsTimestampEstimated: Boolean`, `TimeZoneId: String?`, `EventType: MedicationEventType`, `StartEventId: Uuid?`, `AdministrationSite: String?`, `GelAreaCm2: Decimal?`, `GelWashAfterHours: Decimal?`, `SublingualDurationMinutes: Decimal?`, `PatchReleaseMcgPerDay: Decimal?`, `PlannedWearHours: Decimal?`, `Status: MedicationStatus`, `PlanDoseId: Uuid?`, `ScheduledAt: DateTimeOffset?`, `DeferredUntil: DateTimeOffset?`, `ScheduledDose: Decimal?`, `ScheduledDoseUnit: MedicationDoseUnit?`, `Snapshot: DoseSnapshot?`, `SourceApp: String?`, `ExternalId: String?`, `Dose: Decimal?`, `DoseUnit: MedicationDoseUnit?`, `IsDoseEstimated: Boolean`, `IsDoseUnknown: Boolean`, `Route: RouteOfAdministration`, `Notes: String?` |
-| `MedicationPlan` | `Name: String`, `StartsOn: Date`, `EndsOn: Date?`, `TimeZoneId: String`, `Doses: PlanDose[]` |
-| `PlanDose` | `PlanId: Uuid`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `Quantity: Decimal`, `Unit: MedicationDoseUnit`, `LocalTime: Time`, `IntervalDays: Int32`, `Weekdays: DayOfWeek[]`, `EffectiveFrom: Date?`, `EffectiveThrough: Date?` |
-| `InventoryLot` | `MedicationId: Uuid`, `BatchNumber: String`, `ExpiresOn: Date?`, `OpenedOn: Date?`, `Unit: MedicationDoseUnit`, `LowStockThreshold: Decimal?`, `Entries: StockEntry[]` |
-| `LabMarker` | `Code: String`, `DisplayName: String`, `DefaultUnit: LabUnit?`, `CustomUnit: String?`, `Category: LabMarkerCategory`, `IsBuiltIn: Boolean` |
-| `LabReport` | `CollectionDate: Date`, `CollectionTime: Time?`, `TimeZoneId: String?`, `ReportDate: Date?`, `ReportTime: Time?`, `Specimen: String?`, `SourceApp: String?`, `ExternalId: String?`, `Laboratory: String?`, `Notes: String?`, `Items: LabItem[]` |
+| `Profile` | `DisplayName: String?`, `DateOfBirth: Date?`, `Agab: BiologicalSex?`, `HrtType: HrtType?`, `HrtStartDate: Date?`, `Notes: String?` |
+| `Medication` | `ProfileId: Uuid`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `PatchReleaseMcgPerDay: Decimal?`, `Category: MedicationCategory`, `CommonRoutes: RouteOfAdministration[]`, `IsCompounded: Boolean`, `CompoundInfo: CompoundInfo?`, `Notes: String?` |
+| `MedicationLog` | `ProfileId: Uuid`, `MedicationId: Uuid?`, `InventoryLotId: Uuid?`, `Date: Date`, `Time: Time?`, `IsTimestampEstimated: Boolean`, `EventType: MedicationEventType`, `StartEventId: Uuid?`, `AdministrationSite: String?`, `GelAreaCm2: Decimal?`, `GelWashAfterHours: Decimal?`, `SublingualDurationMinutes: Decimal?`, `PatchReleaseMcgPerDay: Decimal?`, `PlannedWearHours: Decimal?`, `Status: MedicationStatus`, `PlanDoseId: Uuid?`, `ScheduledAt: DateTimeOffset?`, `DeferredUntil: DateTimeOffset?`, `ScheduledDose: Decimal?`, `ScheduledDoseUnit: MedicationDoseUnit?`, `Snapshot: DoseSnapshot?`, `SourceApp: String?`, `ExternalId: String?`, `Dose: Decimal?`, `DoseUnit: MedicationDoseUnit?`, `IsDoseEstimated: Boolean`, `IsDoseUnknown: Boolean`, `Route: RouteOfAdministration`, `Notes: String?` |
+| `MedicationPlan` | `ProfileId: Uuid`, `Name: String`, `StartsOn: Date`, `EndsOn: Date?`, `Doses: PlanDose[]` |
+| `PlanDose` | `PlanId: Uuid`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `Quantity: Decimal`, `Unit: MedicationDoseUnit`, `UtcTime: Time`, `IntervalDays: Int32`, `Weekdays: DayOfWeek[]`, `EffectiveFrom: Date?`, `EffectiveThrough: Date?` |
+| `InventoryLot` | `ProfileId: Uuid`, `MedicationId: Uuid`, `BatchNumber: String?`, `ExpiresOn: Date?`, `OpenedOn: Date?`, `Unit: MedicationDoseUnit`, `LowStockThreshold: Decimal?`, `Entries: StockEntry[]` |
+| `LabMarker` | `ProfileId: Uuid?`, `Code: String`, `DisplayName: String`, `DefaultUnit: LabUnit?`, `CustomUnit: String?`, `Category: LabMarkerCategory`, `IsBuiltIn: Boolean` |
+| `LabReport` | `ProfileId: Uuid`, `CollectionDate: Date`, `CollectionTime: Time?`, `ReportDate: Date?`, `ReportTime: Time?`, `Specimen: String?`, `SourceApp: String?`, `ExternalId: String?`, `Laboratory: String?`, `Notes: String?`, `Items: LabItem[]` |
 | `LabItem` | `ReportId: Uuid`, `MarkerId: Uuid`, `Value: Decimal?`, `Unit: LabUnit?`, `ReportedValue: String?`, `ReportedUnit: String?`, `ReferenceRangeText: String?`, `AssayMethod: String?`, `DetectionLimit: Decimal?`, `QuantificationLimit: Decimal?`, `CalibrationReview: CalibrationReview`, `ReviewedAt: DateTimeOffset?`, `ReviewNotes: String?`, `RefRangeLow: Decimal?`, `RefRangeHigh: Decimal?`, `IsAbnormal: Boolean?`, `Notes: String?` |
-| `BodyMeasurementRecord` | `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `Underbust: Decimal?`, `Waist: Decimal?`, `Hips: Decimal?`, `CircumferenceUnit: LengthUnit?`, `Notes: String?` |
-| `GeneralMeasurementRecord` | `Date: Date`, `Time: Time?`, `Type: GeneralMeasurementType`, `Value: Decimal`, `Unit: GeneralMeasurementUnit`, `Notes: String?` |
-| `JournalRecord` | `Date: Date`, `Time: Time?`, `Title: String?`, `MoodScore: Double?`, `Content: String?` |
-| `MedicalEvent` | `Type: MedicalEventType`, `Title: String`, `Date: Date`, `EndDate: Date?`, `Facility: String?`, `Notes: String?` |
-| `SymptomDefinition` | `Name: String`, `Description: String?` |
-| `SymptomRecord` | `SymptomDefinitionId: Uuid`, `JournalRecordId: Uuid?`, `StartedAt: DateTimeOffset`, `EndedAt: DateTimeOffset?`, `Severity: Int32?`, `Notes: String?` |
+| `BodyMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `Underbust: Decimal?`, `Waist: Decimal?`, `Hips: Decimal?`, `CircumferenceUnit: LengthUnit?`, `Notes: String?` |
+| `GeneralMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Type: GeneralMeasurementType`, `Value: Decimal`, `Unit: GeneralMeasurementUnit`, `Notes: String?` |
+| `JournalRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Title: String?`, `MoodScore: Double?`, `Content: String?` |
+| `MedicalEvent` | `ProfileId: Uuid`, `Type: MedicalEventType`, `Title: String`, `Date: Date`, `EndDate: Date?`, `Facility: String?`, `Notes: String?` |
+| `SymptomDefinition` | `ProfileId: Uuid`, `Name: String`, `Description: String?` |
+| `SymptomRecord` | `ProfileId: Uuid`, `SymptomDefinitionId: Uuid`, `JournalRecordId: Uuid?`, `StartedAt: DateTimeOffset`, `EndedAt: DateTimeOffset?`, `Severity: Int32?`, `Notes: String?` |
 | `Attachment` | `LabReportId: Uuid?`, `MedicationId: Uuid?`, `MedicalEventId: Uuid?`, `JournalRecordId: Uuid?`, `FileName: String`, `ContentType: String`, `Content: Bytes` |
-| `PersonalPkModel` | `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `MarkerId: Uuid`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
+| `PersonalPkModel` | `ProfileId: Uuid`, `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `MarkerId: Uuid`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
 | `PkParameter` | `ModelId: Uuid`, `Name: String`, `Value: Decimal`, `Unit: String` |
 | `PkObservation` | `ModelId: Uuid`, `LabItemId: Uuid`, `CollectedAt: DateTimeOffset`, `Observed: Decimal`, `Predicted: Decimal`, `Unit: String` |
 
 | Nested value | Members |
 | --- | --- |
-| `CompoundInfo` | `VehicleOrBase: String?`, `BatchInfo: String?`, `Notes: String?`, `GramsPerPump: Decimal?`, `MlPerPump: Decimal?`, `GramsPerSachet: Decimal?`, `ContainerVolumeMl: Decimal?`, `ContainerWeightGrams: Decimal?`, `Ingredients: ActiveIngredient[]` |
+| `CompoundInfo` | `VehicleOrBase: String?`, `Notes: String?`, `GramsPerPump: Decimal?`, `MlPerPump: Decimal?`, `GramsPerSachet: Decimal?`, `ContainerVolumeMl: Decimal?`, `ContainerWeightGrams: Decimal?`, `Ingredients: ActiveIngredient[]` |
 | `ActiveIngredient` | `SubstanceName: String`, `SubstanceCode: String?`, `Strength: Decimal`, `PerUnit: MedicationDoseUnit`, `IsPercent: Boolean` |
-| `DoseSnapshot` | `MedicationId: Uuid`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `DosageForm: String?`, `IsCompounded: Boolean`, `Formulation: CompoundInfo?`, `PatchReleaseMcgPerDay: Decimal?`, `Quantity: Decimal?`, `Unit: MedicationDoseUnit?`, `Ingredients: IngredientDose[]` |
+| `DoseSnapshot` | `MedicationId: Uuid?`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `IsCompounded: Boolean`, `Formulation: CompoundInfo?`, `PatchReleaseMcgPerDay: Decimal?`, `Quantity: Decimal?`, `Unit: MedicationDoseUnit?`, `Ingredients: IngredientDose[]` |
 | `IngredientDose` | `Name: String`, `Code: String?`, `CompoundMassMg: Decimal?`, `Conversion: HormoneMass?`, `ActiveEquivalentMg: Decimal?` |
 | `HormoneMass` | `ParentCode: String`, `MolecularWeight: Decimal`, `ParentMolecularWeight: Decimal` |
 | `StockEntry` | `Id: Uuid`, `RecordedAt: DateTimeOffset`, `Action: StockAction`, `Quantity: Decimal`, `Notes: String?` |
@@ -99,13 +99,21 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 ### Relationships and preservation
 
 - Each tracked record appears once, with IDs unique within its record type across the snapshot. A `StockEntry.Id` is unique within its lot. References resolve by ID and target type inside the same snapshot, including references to archived records; their declaration order is irrelevant.
-- `MedicationPlan.Doses`, `LabReport.Items`, and `PersonalPkModel.Parameters` and `Observations` are the only locations for those child records. Preserve their respective `PlanId`, `ReportId`, and `ModelId`; each must match its containing record's `Id`.
-- `MedicationId` refers to a `Medication`; `MarkerId` refers to a `LabMarker`; `SymptomDefinitionId` and `JournalRecordId` refer to a `SymptomDefinition` and `JournalRecord`; `LabItemId` refers to a nested `LabItem`. Marker agreement is checked when linking the fit input, not when exporting it. Preserve the observed and predicted values at fit time even if the linked lab item's value or marker has since changed.
-- `MedicationLog.PlanDoseId`, if present, refers to a nested `PlanDose` for the same medication. The scheduled quantity, unit, and time are recorded separately from the actual dose and time. A patch or implant removal refers through `StartEventId` to a matching application or insertion for the same medication. Do not turn unknown doses into zero or infer an actual dose from the schedule.
-- Preserve `MedicationLog.Snapshot` as recorded, including its formulation, ingredient values, and conversion factors. Its `MedicationId` must match the parent log. Do not rebuild it from the current product or catalog. Export the Domain log, not row-only fields such as `StartType` or navigation objects.
-- An attachment has exactly one non-null parent reference, to the indicated lab report, medication, medical event, or journal record. Its `Content` is the non-empty original byte sequence; preserve `FileName` and `ContentType`. A filename is metadata, not a path. Do not fetch or execute referenced content.
-- Export original lab result and unit text alongside any numeric readings. A censored or qualitative value is not necessarily a number. Likewise preserve market or catalog codes, measurement units, and free-text notes as stored.
-- The static `MedicationCatalog`, generated `ScheduledDose` values, `InventoryLot.Remaining`, `InventoryLot.IsLow`, and `PkObservation.Residual` are not exported. Built-in `LabMarker` records are exported as data, not regenerated from the library on read.
+- A present `ProfileId` must be non-zero and refer to a `Profile`. References between profile-owned records must stay within that profile. Built-in lab markers (`IsBuiltIn: true`) have no `ProfileId` and are shared; custom markers require a `ProfileId` and may be referenced only within that profile.
+- `MedicationPlan.Doses`, `LabReport.Items`, and `PersonalPkModel.Parameters` and `Observations` are the only locations for those child records. Children inherit the owning profile; do not write a separate `ProfileId` for them. Preserve their respective `PlanId`, `ReportId`, and `ModelId`; each must match its containing record's `Id`.
+- `MedicationId` refers to a `Medication`; `MarkerId` refers to a `LabMarker`; `SymptomDefinitionId` and `JournalRecordId` refer to a `SymptomDefinition` and `JournalRecord`; `LabItemId` refers to a nested `LabItem`. The lab item must belong to the fit's profile. Marker agreement is checked when linking the fit input, not when exporting it. Preserve the observed and predicted values at fit time even if the linked lab item's value or marker has since changed.
+- A `PlanDose` uses a positive `Quantity` and an `IntervalDays` of at least one. Recurrence counts UTC days from `EffectiveFrom`, or `MedicationPlan.StartsOn` if absent, and applies any `Weekdays` filter. An empty `Weekdays` array applies no weekday filter. Plan and dose end dates are inclusive.
+- An attachment has exactly one non-null parent reference, to the indicated lab report, medication, medical event, or journal record. It inherits that parent's profile. Its `Content` is the non-empty original byte sequence; preserve `FileName` and `ContentType`. A filename is metadata, not a path. Do not fetch or execute referenced content.
+- Export original lab result and unit text alongside any numeric readings. A censored or qualitative value is not necessarily a number. `ProductCode` is optional catalog metadata, not a reference to a catalog entry; `BatchNumber` is optional inventory lot metadata, not a substitute for a lot ID.
+- The static medication catalog, generated `ScheduledDose` values, `InventoryLot.Remaining`, `InventoryLot.IsLow`, and `PkObservation.Residual` are not exported. Built-in `LabMarker` records are exported as data, not regenerated from the library on read.
+
+### Medication logs and snapshots
+
+- `MedicationLog.PlanDoseId`, if present, refers to a nested `PlanDose` for the same profile and medication. The scheduled quantity, unit, and time are recorded separately from the actual dose and time. Do not turn unknown doses into zero or infer an actual dose from the schedule.
+- A patch or implant removal refers through `StartEventId` to a matching application or insertion for the same profile and medication. A completed administration, patch application, or implant insertion may carry an `InventoryLotId` that resolves to a lot for that profile and medication. A removal has no lot link of its own. A lot link does not imply a stock movement; preserve the lot's ordered `Entries` separately.
+- A log without `MedicationId` must be a completed, standalone `Administration` of a known dose, not a patch or implant event. It must have a `Snapshot` and no `PlanDoseId`, `StartEventId`, or `InventoryLotId`. For an ingredient-mass entry, preserve the non-empty list of ingredients and their positive `CompoundMassMg`; omit log `Dose` and `DoseUnit` and snapshot `Formulation`, `Quantity`, and `Unit`. For a preparation entry, preserve the `Formulation`, the positive administered quantity and its unit in both log and snapshot, and the recorded ingredient masses. Do not treat the quantity in a package as the quantity administered.
+- A completed administration, patch application, or implant insertion has a `Snapshot`; removals and non-completed logs do not. The snapshot's `MedicationId` must match the log's, including absence for direct entry. Preserve the snapshot as recorded, including its `ProductCode`, formulation, ingredient values, and conversion factors. Do not rebuild it from the current product or catalog. Do not export persistence-only fields such as `StartType`, `DeviceMedicationId`, or navigation objects.
+- A completed sublingual administration requires a positive `SublingualDurationMinutes`. Preserve the recorded decimal value without rounding.
 
 ### Enumerations
 
@@ -206,6 +214,7 @@ Twofish-EAX and AES-GCM operations must use established cryptographic libraries 
 ## Conformance checks
 
 - JSON and YAML for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
+- Check a multi-profile snapshot with shared and custom lab markers, both forms of direct administration, a linked inventory lot without a batch number, and a UTC recurrence. Reject cross-profile references, a lot for a different medication, and a direct log missing its snapshot. Verify that an offset-bearing timestamp normalizes to the same instant and that a date-only record stays date-only.
 - Missing required members, duplicate keys or IDs, dangling typed references, unknown members or enum tokens, and unsupported version tuples are rejected without substituting defaults.
 - Test both credential modes in both formats. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
 - Do not log exported records, attachment contents, credentials, keys, or decrypted bytes. Bound input and allocation sizes before processing untrusted files; an implementation that cannot handle a file must reject it rather than silently truncate the export.

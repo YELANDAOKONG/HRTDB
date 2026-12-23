@@ -56,7 +56,7 @@ For a saved product, set the log's `MedicationId`, actual `Route`, `Dose`, and `
 
 For a completed dose, patch application, or implant insertion, optionally set `InventoryLotId` to an inventory lot belonging to the same profile and medication. The link records which lot was used, even if that lot has no batch number; stock changes must be recorded separately. Removal events refer to the original application or insertion rather than carrying their own lot link.
 
-For a standalone administration without a saved product, leave `MedicationId` unset and call `CaptureDirectDose` with either the mass of each ingredient in milligrams or the formulation and actual amount administered. For a gel, match the concentration basis to the weight or volume used; the package size does not determine that amount. Both entry paths retain a snapshot on the same log type without changing the product catalog. Plans and paired patch or implant events still reference a saved product. The existing general data protocol does not represent product-free logs or inventory lot links.
+For a standalone administration without a saved product, leave `MedicationId` unset and call `CaptureDirectDose` with either the mass of each ingredient in milligrams or the formulation and actual amount administered. For a gel, match the concentration basis to the weight or volume used; the package size does not determine that amount. Both entry paths retain a snapshot on the same log type without changing the product catalog. Plans and paired patch or implant events still reference a saved product. The [general data protocol draft](Protocols/GeneralDataProtocol.md) specifies how snapshots represent direct logs and inventory lot links.
 
 ### Estimating hormone concentrations
 
