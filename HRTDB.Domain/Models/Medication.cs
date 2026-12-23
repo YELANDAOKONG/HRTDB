@@ -23,6 +23,9 @@ public class Medication : TrackedRecord
     /// </summary>
     public string? BrandName { get; set; }
 
+    /// <summary>Optional product identifier printed on the label, not the internal record ID or batch number.</summary>
+    public string? ProductCode { get; set; }
+
     /// <summary>Stable substance identifier, independent of the product name.</summary>
     public string? SubstanceCode { get; set; }
     public string? DosageForm { get; set; }

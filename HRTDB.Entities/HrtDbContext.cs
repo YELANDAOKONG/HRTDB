@@ -64,32 +64,27 @@ public sealed class HrtDbContext : DbContext
         var changes = ChangeTracker.Entries<MedicationLogEntity>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
-        var products = ChangeTracker.Entries<Medication>().ToDictionary(entry => entry.Entity.Id);
-        foreach (var product in products.Values)
+        foreach (var product in ChangeTracker.Entries<Medication>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
         {
-            if (product.State is EntityState.Added or EntityState.Modified)
-                product.Entity.CompoundInfo?.Validate();
+            product.Entity.CompoundInfo?.Validate();
         }
 
         var writes = changes.Where(entry => entry.State is EntityState.Added or EntityState.Modified)
             .Select(entry => entry.Entity).ToArray();
-        var missing = writes.Select(log => log.MedicationId).Distinct()
-            .Where(id => !products.ContainsKey(id)).ToArray();
-        if (missing.Length > 0)
-        {
-            var medications = Medications.Where(product => missing.Contains(product.Id)).AsTracking();
-            if (useAsync)
-                await medications.LoadAsync(cancellationToken);
-            else
-                medications.Load();
-        }
+        await LoadLinkTargetsAsync(Medications, writes.Where(log => log.MedicationId.HasValue)
+            .Select(log => log.MedicationId.GetValueOrDefault()), useAsync, cancellationToken).ConfigureAwait(false);
 
         foreach (var log in writes)
         {
             if (log.DeferredUntil <= log.ScheduledAt)
+            {
                 throw new InvalidOperationException("Deferral must be later than the scheduled time.");
-            var product = Medications.Local.FindEntry(log.MedicationId)?.Entity
-                ?? throw new InvalidOperationException("Medication not found.");
+            }
+
+            var product = log.MedicationId is Guid medicationId
+                ? Medications.Local.FindEntry(medicationId)?.Entity ?? throw new InvalidOperationException("Medication not found.")
+                : null;
             log.CaptureDose(product);
         }
 
@@ -227,7 +222,6 @@ public sealed class HrtDbContext : DbContext
                 case MedicationLog { PlanDoseId: not null } log when log.ScheduledAt is null || log.ScheduledDose is null:
                     throw new ArgumentException("A linked dose requires its scheduled time and quantity.", nameof(log));
                 case InventoryLot lot:
-                    Require(lot.BatchNumber);
                     if (lot.LowStockThreshold < 0 || lot.OpenedOn > lot.ExpiresOn ||
                         lot.Entries.DistinctBy(item => item.Id).Count() != lot.Entries.Count)
                         throw new ArgumentException("Invalid inventory lot.");

@@ -25,6 +25,9 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
         builder.Property(m => m.BrandName)
                .HasMaxLength(512);
 
+        builder.Property(m => m.ProductCode)
+               .HasMaxLength(256);
+
         builder.Property(m => m.Category)
                .HasConversion<string>()
                .HasMaxLength(64);

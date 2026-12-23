@@ -7,13 +7,14 @@ public class MedicationLog : DomainMedicationLog
 {
     private MedicationLog? _startEvent;
     private MedicationLog? _removalEvent;
-    private Domain.Models.Medication _medication = null!;
+    private Domain.Models.Medication? _medication;
 
     public MedicationLog() { }
 
     private MedicationLog(DomainMedicationLog source) : base(source)
     {
         StartType = GetStartType(EventType);
+        UpdateDeviceMedicationId();
     }
 
     /// <summary>Copies a domain event into a row that can be tracked by the context.</summary>
@@ -22,6 +23,16 @@ public class MedicationLog : DomainMedicationLog
     /// <summary>Copies the event without its database navigation properties.</summary>
     public DomainMedicationLog ToDomain() => new(this);
 
+    public override Guid? MedicationId
+    {
+        get => base.MedicationId;
+        set
+        {
+            base.MedicationId = value;
+            UpdateDeviceMedicationId();
+        }
+    }
+
     public override MedicationEventType EventType
     {
         get => base.EventType;
@@ -29,10 +40,12 @@ public class MedicationLog : DomainMedicationLog
         {
             base.EventType = value;
             StartType = GetStartType(value);
+            UpdateDeviceMedicationId();
         }
     }
 
     public MedicationEventType? StartType { get; private set; }
+    internal Guid DeviceMedicationId { get; private set; }
 
     public MedicationLog? StartEvent
     {
@@ -60,13 +73,15 @@ public class MedicationLog : DomainMedicationLog
         }
     }
 
-    public Domain.Models.Medication Medication
+    public Domain.Models.Medication? Medication
     {
         get => _medication;
         set
         {
-            ArgumentNullException.ThrowIfNull(value);
-            RequireMatchingProfile(value.ProfileId);
+            if (value is not null)
+            {
+                RequireMatchingProfile(value.ProfileId);
+            }
             _medication = value;
         }
     }
@@ -79,6 +94,10 @@ public class MedicationLog : DomainMedicationLog
             throw new InvalidOperationException("Related medication records must belong to the same profile.");
         }
     }
+
+    private void UpdateDeviceMedicationId() => DeviceMedicationId = EventType == MedicationEventType.Administration
+        ? Guid.Empty
+        : MedicationId.GetValueOrDefault();
 
     private static MedicationEventType? GetStartType(MedicationEventType eventType) => eventType switch
     {

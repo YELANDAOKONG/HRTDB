@@ -10,7 +10,7 @@ public sealed class InventoryLot : TrackedRecord
 {
     public Guid ProfileId { get; init; }
     public Guid MedicationId { get; set; }
-    public string BatchNumber { get; set; } = string.Empty;
+    public string? BatchNumber { get; set; }
     public DateOnly? ExpiresOn { get; set; }
     public DateOnly? OpenedOn { get; set; }
     public MedicationDoseUnit Unit { get; init; }

@@ -60,9 +60,9 @@ public class MedicationLog : TrackedRecord
     public Guid ProfileId { get; init; }
 
     /// <summary>
-    /// Reference to the <see cref="Medication"/> that was administered.
+    /// Reference to the <see cref="Medication"/> that was administered, or null for direct entry.
     /// </summary>
-    public Guid MedicationId { get; set; }
+    public virtual Guid? MedicationId { get; set; }
 
     // ── Timestamp ────────────────────────────────────────────────────────────
 
@@ -121,8 +121,12 @@ public class MedicationLog : TrackedRecord
             throw new ArgumentException("Scheduled dose belongs to a different profile.", nameof(scheduled));
         }
 
-        if (MedicationId != Guid.Empty && MedicationId != scheduled.MedicationId)
+        if (Snapshot is { MedicationId: null } || scheduled.MedicationId == Guid.Empty ||
+            (MedicationId.HasValue && MedicationId != scheduled.MedicationId))
+        {
             throw new ArgumentException("Scheduled medication mismatch.", nameof(scheduled));
+        }
+
         MedicationId = scheduled.MedicationId;
         PlanDoseId = scheduled.PlanDoseId;
         ScheduledAt = scheduled.ScheduledAt;
@@ -134,9 +138,41 @@ public class MedicationLog : TrackedRecord
     [Newtonsoft.Json.JsonProperty]
     public DoseSnapshot? Snapshot { get; private set; }
 
-    /// <summary>Capture the product once. Dose corrections reuse its original formulation.</summary>
-    public void CaptureDose(Medication product)
+    /// <summary>Record the known mass of each ingredient without a product or a preparation quantity.</summary>
+    public void CaptureDirectDose(IEnumerable<IngredientAmount> amounts)
     {
+        RequireDirectAdministration();
+        Snapshot = DoseSnapshot.CaptureDirect(amounts);
+        Dose = null;
+        DoseUnit = null;
+        IsDoseUnknown = false;
+    }
+
+    /// <summary>Record the amount actually administered from a one-off preparation and its strength.</summary>
+    public void CaptureDirectDose(CompoundInfo formulation, decimal quantity, MedicationDoseUnit unit)
+    {
+        RequireDirectAdministration();
+        Snapshot = DoseSnapshot.CaptureDirect(formulation, quantity, unit);
+        Dose = quantity;
+        DoseUnit = unit;
+        IsDoseUnknown = false;
+    }
+
+    /// <summary>Capture the product once, or validate a direct entry. Corrections reuse the original formulation.</summary>
+    public void CaptureDose(Medication? product)
+    {
+        if (product is null)
+        {
+            RequireDirectAdministration();
+            if (Snapshot is not { MedicationId: null } snapshot || IsDoseUnknown)
+            {
+                throw new InvalidOperationException("A direct administration requires a recorded dose snapshot.");
+            }
+
+            Snapshot = snapshot.WithDose(Dose, DoseUnit);
+            return;
+        }
+
         if (product.ProfileId != ProfileId)
         {
             throw new ArgumentException("Medication belongs to a different profile.", nameof(product));
@@ -151,11 +187,21 @@ public class MedicationLog : TrackedRecord
             return;
         }
 
-        Snapshot = Snapshot?.MedicationId == MedicationId
-            ? Snapshot.WithDose(Dose, DoseUnit)
+        Snapshot = Snapshot is { } existing && existing.MedicationId == MedicationId
+            ? existing.WithDose(Dose, DoseUnit)
             : DoseSnapshot.Capture(product, Dose, DoseUnit);
         if (EventType == MedicationEventType.PatchApplied)
             PatchReleaseMcgPerDay ??= Snapshot.PatchReleaseMcgPerDay;
+    }
+
+    private void RequireDirectAdministration()
+    {
+        if (MedicationId.HasValue || PlanDoseId.HasValue || StartEventId.HasValue || Status != MedicationStatus.Completed ||
+            EventType != MedicationEventType.Administration || !Enum.IsDefined(Route) ||
+            Route is RouteOfAdministration.TransdermalPatch or RouteOfAdministration.Implant)
+        {
+            throw new InvalidOperationException("Direct entry is only available for completed standalone administrations.");
+        }
     }
 
     public string? SourceApp { get; set; }

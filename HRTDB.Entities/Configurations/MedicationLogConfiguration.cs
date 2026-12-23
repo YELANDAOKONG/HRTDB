@@ -21,7 +21,8 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 WHEN Status = 'Completed' THEN CASE EventType
                     WHEN 'Administration' THEN Route NOT IN ('TransdermalPatch', 'Implant')
                         AND (IsDoseUnknown OR (Dose IS NOT NULL AND CAST(Dose AS REAL) > 0
-                            AND DoseUnit IS NOT NULL AND DoseUnit NOT IN ('Patch', 'Implant')))
+                            AND DoseUnit IS NOT NULL AND DoseUnit NOT IN ('Patch', 'Implant'))
+                            OR (MedicationId IS NULL AND Dose IS NULL AND DoseUnit IS NULL))
                         AND StartEventId IS NULL
                     WHEN 'PatchApplied' THEN Route = 'TransdermalPatch' AND StartEventId IS NULL
                         AND DoseUnit IS 'Patch' AND Dose IS NOT NULL AND CAST(Dose AS REAL) = 1
@@ -39,6 +40,13 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                     OR (Status <> 'Deferred' AND DeferredUntil IS NULL))
                 AND (Status <> 'Completed' OR (StartEventId IS NULL) = (Snapshot IS NOT NULL))
                 """);
+            table.HasCheckConstraint("CK_MedicationSource", $"""
+                (MedicationId IS NOT NULL OR
+                    (Status = 'Completed' AND EventType = 'Administration' AND PlanDoseId IS NULL AND NOT IsDoseUnknown))
+                AND CASE WHEN EventType IN ('PatchApplied', 'PatchRemoved', 'ImplantInserted', 'ImplantRemoved')
+                    THEN {nameof(MedicationLog.DeviceMedicationId)} IS MedicationId
+                    ELSE {nameof(MedicationLog.DeviceMedicationId)} = '{Guid.Empty:D}' END
+                """);
             table.HasCheckConstraint("CK_UnknownDose", """
                 NOT IsDoseUnknown OR (EventType = 'Administration' AND NOT IsDoseEstimated
                     AND Dose IS NULL AND DoseUnit IS NULL)
@@ -52,7 +60,10 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 AND (PlannedWearHours IS NULL OR (EventType = 'PatchApplied' AND CAST(PlannedWearHours AS REAL) > 0))
                 AND (GelAreaCm2 IS NULL OR (Route = 'TransdermalGel' AND CAST(GelAreaCm2 AS REAL) > 0))
                 AND (GelWashAfterHours IS NULL OR (Route = 'TransdermalGel' AND CAST(GelWashAfterHours AS REAL) >= 0))
-                AND (SublingualDurationMinutes IS NULL OR (Route = 'Sublingual' AND CAST(SublingualDurationMinutes AS REAL) >= 0))
+                AND (SublingualDurationMinutes IS NULL OR (Route = 'Sublingual' AND CAST(SublingualDurationMinutes AS REAL) > 0))
+                AND (Status <> 'Completed' OR Route <> 'TransdermalGel'
+                    OR length(trim(coalesce(AdministrationSite, ''), char(9,10,11,12,13,32))) > 0)
+                AND (Status <> 'Completed' OR Route <> 'Sublingual' OR SublingualDurationMinutes IS NOT NULL)
                 """);
         });
         builder.HasProfile();
@@ -63,12 +74,13 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
             json => JsonConvert.DeserializeObject<Domain.Models.DoseSnapshot>(json, HrtDbJsonSettings.Default));
         builder.Property(l => l.EventType).HasConversion<string>();
 
-        // Include the expected event type so a removal can only target its own kind of start.
+        // The device key keeps paired events on the same product without requiring a product on ordinary logs.
+        builder.Property(l => l.DeviceMedicationId).ValueGeneratedNever();
         builder.Property(l => l.StartType).HasConversion<string>();
         builder.HasOne(l => l.StartEvent)
                .WithOne(l => l.RemovalEvent)
-               .HasForeignKey<MedicationLog>(l => new { l.StartEventId, l.ProfileId, l.MedicationId, l.StartType })
-               .HasPrincipalKey<MedicationLog>(l => new { l.Id, l.ProfileId, l.MedicationId, l.EventType })
+               .HasForeignKey<MedicationLog>(l => new { l.StartEventId, l.ProfileId, l.DeviceMedicationId, l.StartType })
+               .HasPrincipalKey<MedicationLog>(l => new { l.Id, l.ProfileId, l.DeviceMedicationId, l.EventType })
                .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(l => l.StartEventId).IsUnique();
         builder.HasIndex(l => new { l.ProfileId, l.SourceApp, l.ExternalId }).IsUnique();

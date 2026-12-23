@@ -48,3 +48,9 @@ When using `HRTDB.Entities`, supply your own `DbContextOptions` and SQLite conne
 Use `HRTDB.Catalog.BuiltInMedicationCatalog.Search("补佳乐")` to list matching products and strengths. Use `Find("progynova-1-mg")` if you know the product's stable catalog code. Call `CreateMedication(profileId)` on the selected preset to get an editable `Medication` with a new record ID for that profile. Save it through the same path as a custom product; the catalog does not seed the database.
 
 Each preset cites a product label and its market. Strengths describe the preparation and are not dosing recommendations. See [references](REFERENCES.md#built-in-product-catalog) for the selection criteria.
+
+### Recording medication administrations
+
+For a saved product, set the log's `MedicationId`, actual `Route`, `Dose`, and `DoseUnit`; `HrtDbContext` captures the product's formulation in the dose snapshot. Completed gel administrations require an application site, and completed sublingual administrations require a positive duration. A label's `ProductCode` and an inventory lot's `BatchNumber` are optional and separate from the internal record ID.
+
+For a standalone administration without a saved product, leave `MedicationId` unset and call `CaptureDirectDose` with either the mass of each ingredient in milligrams or the formulation and actual amount administered. For a gel, match the concentration basis to the weight or volume used; the package size does not determine that amount. Both entry paths retain a snapshot on the same log type without changing the product catalog. Plans and paired patch or implant events still reference a saved product. The existing general data protocol does not represent product-free logs.

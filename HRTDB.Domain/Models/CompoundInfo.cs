@@ -7,7 +7,6 @@ namespace HRTDB.Domain.Models;
 public sealed record CompoundInfo
 {
     public string? VehicleOrBase { get; init; }
-    public string? BatchInfo { get; init; }
     public string? Notes { get; init; }
     public decimal? GramsPerPump { get; init; }
     public decimal? MlPerPump { get; init; }

@@ -102,6 +102,45 @@ public sealed class MedicationLogTests
     }
 
     [Fact]
+    public void CaptureDirectDose_StrengthWithoutCompatibleQuantity_DoesNotInventConversion()
+    {
+        var log = new MedicationLog { Route = RouteOfAdministration.TransdermalGel };
+        var formulation = new CompoundInfo
+        {
+            ContainerVolumeMl = 80,
+            Ingredients = [new("Estradiol", "E2", 0.06m, MedicationDoseUnit.Gram, IsPercent: true)],
+        };
+
+        Assert.Throws<ArgumentException>(() => log.CaptureDirectDose(formulation, 1m, MedicationDoseUnit.Ml));
+        Assert.Throws<ArgumentException>(() => log.CaptureDirectDose(formulation, 1m, MedicationDoseUnit.Pumps));
+        Assert.Null(log.Snapshot);
+    }
+
+    [Fact]
+    public void CaptureDirectDose_MassEntryWithInvalidOrMissingIngredients_IsRejected()
+    {
+        var log = new MedicationLog();
+
+        Assert.Throws<ArgumentException>(() => log.CaptureDirectDose([]));
+        Assert.Throws<ArgumentException>(() => log.CaptureDirectDose([new("Estradiol valerate", "EV", 0m)]));
+        Assert.Throws<InvalidOperationException>(() => log.CaptureDose(null));
+        Assert.Null(log.Snapshot);
+    }
+
+    [Fact]
+    public void CaptureDirectDose_DirectSnapshotCannotSilentlyBecomeAPlanOutcome()
+    {
+        var log = new MedicationLog();
+        log.CaptureDirectDose([new("Estradiol valerate", "EV", 2m)]);
+        var scheduled = new ScheduledDose(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow,
+            RouteOfAdministration.Oral, 1m, MedicationDoseUnit.Tablet);
+
+        Assert.Throws<ArgumentException>(nameof(scheduled), () => log.LinkSchedule(scheduled));
+        Assert.Null(log.MedicationId);
+        Assert.Null(log.PlanDoseId);
+    }
+
+    [Fact]
     public void LinkSchedule_ScheduledQuantity_DoesNotBecomeAdministeredDose()
     {
         var scheduled = new ScheduledDose(

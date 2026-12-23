@@ -1,0 +1,163 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+using HRTDB.Catalog;
+using HRTDB.Domain.Enums;
+using HRTDB.Domain.Models;
+using HRTDB.Entities;
+using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
+
+namespace HRTDB.Domain.Tests.Persistence;
+
+public sealed class MedicationEntryTests
+{
+    private const int ForeignKeyConstraint = 787;
+    private static readonly DateOnly _date = new(2026, 12, 24);
+
+    [Fact]
+    public async Task SaveChangesAsync_CatalogEntries_UseOriginalProductSpecificationsAndRouteDetails()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var tablet = BuiltInMedicationCatalog.Find("progynova-1-mg")!.CreateMedication(profile.Id);
+        var gel = BuiltInMedicationCatalog.Find("oestrogel-pump-0-06-percent")!.CreateMedication(profile.Id);
+        tablet.ProductCode = "LABEL-001";
+        var oral = ForProduct(tablet, RouteOfAdministration.Oral, MedicationDoseUnit.Tablet);
+        var sublingual = ForProduct(tablet, RouteOfAdministration.Sublingual, MedicationDoseUnit.Tablet);
+        sublingual.SublingualDurationMinutes = 4;
+        var topical = ForProduct(gel, RouteOfAdministration.TransdermalGel, MedicationDoseUnit.Pumps);
+        topical.AdministrationSite = "Sample site";
+        db.AddRange(profile, tablet, gel, oral, sublingual, topical);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var storedTablet = await db.Medications.SingleAsync(item => item.Id == tablet.Id);
+        Assert.Equal("LABEL-001", storedTablet.ProductCode);
+        storedTablet.ProductCode = "LABEL-002";
+        storedTablet.CompoundInfo = new CompoundInfo { Ingredients = [new("Changed", "EV", 10, MedicationDoseUnit.Tablet)] };
+        var detached = (await db.MedicationLogs.AsNoTracking().SingleAsync(log => log.Id == oral.Id)).ToDomain();
+        detached.Notes = "Updated notes";
+        db.Update(MedicationLogEntity.FromDomain(detached));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var stored = await db.MedicationLogs.Include(log => log.Medication).ToDictionaryAsync(log => log.Route);
+        var oralLog = stored[RouteOfAdministration.Oral];
+        Assert.Equal(tablet.Id, oralLog.Medication!.Id);
+        Assert.Equal("Updated notes", oralLog.Notes);
+        Assert.Equal("LABEL-001", oralLog.Snapshot!.ProductCode);
+        Assert.Equal(1m, Assert.Single(oralLog.Snapshot.Ingredients).CompoundMassMg);
+        Assert.Equal(4m, stored[RouteOfAdministration.Sublingual].SublingualDurationMinutes);
+        Assert.Equal("Sample site", stored[RouteOfAdministration.TransdermalGel].AdministrationSite);
+        Assert.Equal(0.75m, Assert.Single(stored[RouteOfAdministration.TransdermalGel].Snapshot!.Ingredients).CompoundMassMg);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_DirectEntries_RoundTripWithoutAnyMedicationRows()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var oral = new MedicationLog { ProfileId = profile.Id, Date = _date, Route = RouteOfAdministration.Oral };
+        oral.CaptureDirectDose([new("Estradiol valerate", "EV", 2m), new("Cyproterone acetate", "CPA", 1m)]);
+        var gel = new MedicationLog
+        {
+            ProfileId = profile.Id, Date = _date, Route = RouteOfAdministration.TransdermalGel, AdministrationSite = "Sample site",
+        };
+        gel.CaptureDirectDose(new CompoundInfo
+        {
+            ContainerWeightGrams = 80,
+            Ingredients = [new("Estradiol", "E2", 0.06m, MedicationDoseUnit.Gram, IsPercent: true)],
+        }, 1.25m, MedicationDoseUnit.Gram);
+        var injection = new MedicationLog { ProfileId = profile.Id, Date = _date, Route = RouteOfAdministration.IntramuscularInjection };
+        injection.CaptureDirectDose([new("Estradiol valerate", "EV", 1.5m)]);
+        db.AddRange(profile, MedicationLogEntity.FromDomain(oral), MedicationLogEntity.FromDomain(gel), MedicationLogEntity.FromDomain(injection));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var rows = await db.MedicationLogs.Include(log => log.Medication).ToDictionaryAsync(log => log.Route);
+        Assert.Empty(await db.Medications.ToListAsync());
+        Assert.All(rows.Values, log =>
+        {
+            Assert.Equal(profile.Id, log.ProfileId);
+            Assert.Null(log.MedicationId);
+            Assert.Null(log.Medication);
+            Assert.Null(log.Snapshot!.MedicationId);
+        });
+        var oralLog = rows[RouteOfAdministration.Oral];
+        Assert.Null(oralLog.Dose);
+        Assert.Null(oralLog.DoseUnit);
+        Assert.False(oralLog.IsDoseUnknown);
+        Assert.Equal([2m, 1m], oralLog.Snapshot!.Ingredients.Select(item => item.CompoundMassMg));
+        var gelLog = rows[RouteOfAdministration.TransdermalGel];
+        Assert.Equal(1.25m, gelLog.Dose);
+        Assert.Equal(0.75m, Assert.Single(gelLog.Snapshot!.Ingredients).CompoundMassMg);
+        Assert.Equal(1.5m, Assert.Single(rows[RouteOfAdministration.IntramuscularInjection].Snapshot!.Ingredients).CompoundMassMg);
+
+        gelLog.Dose = 2m;
+        oralLog.Notes = "Updated notes";
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(1.2m, Assert.Single((await db.MedicationLogs.FindAsync(gel.Id))!.Snapshot!.Ingredients).CompoundMassMg);
+        Assert.Equal([2m, 1m], (await db.MedicationLogs.FindAsync(oral.Id))!.Snapshot!.Ingredients.Select(item => item.CompoundMassMg));
+    }
+
+    [Theory]
+    [InlineData(RouteOfAdministration.TransdermalGel, null, null)]
+    [InlineData(RouteOfAdministration.TransdermalGel, " \t", null)]
+    [InlineData(RouteOfAdministration.Sublingual, null, null)]
+    [InlineData(RouteOfAdministration.Sublingual, null, 0)]
+    public async Task SaveChangesAsync_CompletedRouteSpecificEntry_RequiresItsOwnDetails(
+        RouteOfAdministration route, string? site, int? durationMinutes)
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var log = new MedicationLogEntity
+        {
+            ProfileId = profile.Id, Date = _date, Route = route, AdministrationSite = site, SublingualDurationMinutes = durationMinutes,
+        };
+        log.CaptureDirectDose([new("Estradiol", "E2", 1m)]);
+        db.AddRange(profile, log);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Contains("CK_AdministrationDetails", Assert.IsType<SqliteException>(error.InnerException).Message);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_PatchRemovalWithDifferentProduct_FailsDespiteMatchingOwner()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var first = new Medication { ProfileId = profile.Id, GenericName = "First" };
+        var second = new Medication { ProfileId = profile.Id, GenericName = "Second" };
+        var start = ForProduct(first, RouteOfAdministration.TransdermalPatch, MedicationDoseUnit.Patch);
+        start.EventType = MedicationEventType.PatchApplied;
+        db.AddRange(profile, first, second, start);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        db.Add(new MedicationLogEntity
+        {
+            ProfileId = profile.Id, MedicationId = second.Id, Route = RouteOfAdministration.TransdermalPatch,
+            Date = _date.AddDays(1), EventType = MedicationEventType.PatchRemoved, StartEventId = start.Id,
+        });
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(ForeignKeyConstraint, Assert.IsType<SqliteException>(error.InnerException).SqliteExtendedErrorCode);
+    }
+
+    private static MedicationLogEntity ForProduct(Medication product, RouteOfAdministration route, MedicationDoseUnit unit) => new()
+    {
+        ProfileId = product.ProfileId, MedicationId = product.Id, Date = _date, Route = route, Dose = 1m, DoseUnit = unit,
+    };
+
+    private static HrtDbContext CreateContext() => new(new DbContextOptionsBuilder<HrtDbContext>()
+        .UseSqlite("Data Source=:memory:;Foreign Keys=True").Options);
+}

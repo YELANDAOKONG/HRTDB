@@ -136,6 +136,10 @@ public sealed class DomainPersistenceTests
         var storedObservation = Assert.Single(storedModel.Observations);
         Assert.Equal(item.Id, storedObservation.LabItemId);
         Assert.True(storedObservation.CollectedAt.EqualsExact(now));
+
+        var error = await Assert.ThrowsAsync<SqliteException>(() => db.MedicationLogs
+            .Where(log => log.Id == storedLog.Id).ExecuteUpdateAsync(set => set.SetProperty(log => log.MedicationId, (Guid?)null)));
+        Assert.Contains("CK_MedicationSource", error.Message);
     }
 
     [Fact]
@@ -222,6 +226,27 @@ public sealed class DomainPersistenceTests
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Contains("CK_ReportTime", Assert.IsType<SqliteException>(error.InnerException).Message);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("LOT-A01")]
+    public async Task SaveChangesAsync_InventoryLot_RoundTripsWithOrWithoutBatchNumber(string? batchNumber)
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample" };
+        var lot = new InventoryLot
+        {
+            ProfileId = profile.Id, MedicationId = product.Id, Unit = MedicationDoseUnit.Tablet, BatchNumber = batchNumber,
+        };
+        db.AddRange(profile, product, lot);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(batchNumber, (await db.InventoryLots.SingleAsync()).BatchNumber);
     }
 
     private static HrtDbContext CreateContext() => new(new DbContextOptionsBuilder<HrtDbContext>()
