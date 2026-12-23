@@ -6,9 +6,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Domain", "HRTDB.Domai
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Entities", "HRTDB.Entities\HRTDB.Entities.csproj", "{17ECDC5F-9578-4D6C-B2BA-092CCCBF4D5A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Security", "HRTDB.Security\HRTDB.Security.csproj", "{550A589D-2533-4471-8F45-5E360BCC21D4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Cryptography", "HRTDB.Cryptography\HRTDB.Cryptography.csproj", "{550A589D-2533-4471-8F45-5E360BCC21D4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Security.Tests", "HRTDB.Security.Tests\HRTDB.Security.Tests.csproj", "{DCE97782-B493-464C-B99B-DCC83E04ACEC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HRTDB.Cryptography.Tests", "HRTDB.Cryptography.Tests\HRTDB.Cryptography.Tests.csproj", "{DCE97782-B493-464C-B99B-DCC83E04ACEC}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

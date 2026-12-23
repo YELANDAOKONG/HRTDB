@@ -9,7 +9,7 @@
     <ItemGroup>
       <ProjectReference Include="..\HRTDB.Domain\HRTDB.Domain.csproj" />
       <ProjectReference Include="..\HRTDB.Entities\HRTDB.Entities.csproj" />
-      <ProjectReference Include="..\HRTDB.Security\HRTDB.Security.csproj" />
+      <ProjectReference Include="..\HRTDB.Cryptography\HRTDB.Cryptography.csproj" />
     </ItemGroup>
 
 </Project>
