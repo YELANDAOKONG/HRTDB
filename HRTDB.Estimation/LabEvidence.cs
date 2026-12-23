@@ -116,7 +116,7 @@ internal static class LabEvidence
         }
 
         // Avoid converting an effectively zero predicted exposure into a large log ratio.
-        var minimum = request.Hormone == Hormone.Estradiol ? 1 : 5;
+        var minimum = request.CalibrationOptions.MinimumContributionFor(request.Hormone);
         return history.At(collected.Value, 1) < minimum
             ? Exclude(LabDisposition.InsufficientDrugContribution, value)
             : new(item.Id, collected, LabDisposition.Used, value);

@@ -11,27 +11,24 @@ namespace HRTDB.Estimation;
 public static class ParameterCatalog
 {
     public const string Version = "1.0.0";
+    public const string DefaultId = "HRTDB";
 
-    private const string Recorder = "HRT-Recorder: PKSharedCatalog.json";
+    private const string Recorder = "HRT-Recorder: PKSharedCatalog.json and PKcore.swift";
     private const string Transmtf = "Transmtf: pk.ts, EU_DEPOT_PK";
     private const string Subcutaneous = Recorder + "; Oyama: src/domain/transmasc/t-sc.ts (release rates x 0.5)";
 
-    public static ImmutableArray<RouteParameters> Entries { get; } =
+    private static readonly ImmutableArray<RouteParameters> _recorderEntries =
     [
         Injection("EB", Hormone.Estradiol, .9, .144, .114, .09, .041, .10922376473734707),
         Injection("EV", Hormone.Estradiol, .4, .0216, .0138, .07, .041, .062258288229969413),
         Injection("EC", Hormone.Estradiol, .229164549, .005035046, .004510574, .045, .041, .117255838),
         Injection("EN", Hormone.Estradiol, .05, .001, .005, .015, .041, .12),
-        Injection("EU", Hormone.Estradiol, 1, .00082, 0, 2, .41, .542, Transmtf),
         Injection("TC", Hormone.Testosterone, .35, .016, .0018, .06, .03, .06775603562678995),
         Injection("TE", Hormone.Testosterone, .35, .022, .0035, .12, .03, .09963018136697789),
         Injection("TU", Hormone.Testosterone, .3, .005, .001127743154530867, .015, .03, .12940928580278235),
-        Injection("TC", Hormone.Testosterone, .35, .008, .0009, .06, .03, .06775603562678995,
-            Subcutaneous, SubcutaneousInjection),
-        Injection("TE", Hormone.Testosterone, .35, .011, .00175, .12, .03, .09963018136697789,
-            Subcutaneous, SubcutaneousInjection),
         Route("E2", Hormone.Estradiol, Oral, .32, .41, .03),
-        Route("EV", Hormone.Estradiol, Oral, .05, .41, .03, hydrolysis: .07),
+        // Recorder's oral EV resolver sets k2, but its dispatched Bateman kernel does not use it.
+        Route("EV", Hormone.Estradiol, Oral, .05, .41, .03),
         Route("TU", Hormone.Testosterone, Oral, .450550912583251, .44024417908217306,
             .025919316335729803, lag: 2.75) with { BrandName = "TLANDO", StrengthMg = 112.5m, StrengthUnit = MedicationDoseUnit.Capsule },
         new("E2", Hormone.Estradiol, Sublingual, .11, 1.8, .32, 0, .41, 1, .03, 0, 2, Recorder),
@@ -44,6 +41,18 @@ public static class ParameterCatalog
             with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 }
     ];
 
+    /// <summary>Route priors for the default HRTDB set.</summary>
+    public static ImmutableArray<RouteParameters> Entries { get; } =
+    [
+        .. _recorderEntries.Select(entry => entry is { CompoundCode: "EV", Route: Oral }
+            ? entry with { HydrolysisRate = .07, Source = Recorder + "; HRTDB oral EV transit" } : entry),
+        Injection("EU", Hormone.Estradiol, 1, .00082, 0, 2, .41, .542, Transmtf),
+        Injection("TC", Hormone.Testosterone, .35, .008, .0009, .06, .03, .06775603562678995,
+            Subcutaneous, SubcutaneousInjection),
+        Injection("TE", Hormone.Testosterone, .35, .011, .00175, .12, .03, .09963018136697789,
+            Subcutaneous, SubcutaneousInjection),
+    ];
+
     public static ImmutableArray<LayeredGelParameters> LayeredGels { get; } =
     [
         LayeredGel("Oestrogel", .6m, 750, 1.5, .140, 1.260),
@@ -51,24 +60,41 @@ public static class ParameterCatalog
         LayeredGel("Estreva", 1m, 400, 1.5, .154, 1.246)
     ];
 
+    internal static SublingualTiers StandardTiers { get; } = new(.01, .04, .11, .18);
+
+    private static readonly ImmutableArray<ParameterSet> _sets =
+    [
+        new(new(DefaultId, Version, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def",
+                "The original HRTDB population priors and preparation restrictions."),
+            Entries, StandardTiers, LayeredGelRoute("Transmtf: pk.ts, CorePK and GEL_PRODUCTS"), LayeredGels),
+        .. ReferenceParameterSets.Create(_recorderEntries, StandardTiers),
+    ];
+
+    public static ImmutableArray<ParameterSetInfo> AvailableSets { get; } = [.. _sets.Select(set => set.Info)];
+
+    internal static ParameterSet? Find(string id, string version) =>
+        _sets.FirstOrDefault(set => set.Info.Id == id && set.Info.Version == version);
+
     internal static bool IsDepot(RouteOfAdministration route) => route is IntramuscularInjection or SubcutaneousInjection;
 
-    internal static double SublingualFraction(decimal minutes) => minutes switch
+    internal static string? CanonicalCompoundCode(string? code) => code?.Trim().ToUpperInvariant() switch
     {
-        >= 15 => .18,
-        >= 10 => .11,
-        >= 5 => .04,
-        _ => .01
+        "EEN" => "EN",
+        var normalized => normalized
     };
 
-    private static RouteParameters Injection(string code, Hormone hormone, double fraction, double fast, double slow,
+    internal static RouteParameters Injection(string code, Hormone hormone, double fraction, double fast, double slow,
         double hydrolysis, double elimination, double exposure, string source = Recorder,
-        RouteOfAdministration route = IntramuscularInjection) =>
-        new(code, hormone, route, fraction, fast, slow, hydrolysis, elimination, exposure, exposure, 0, 2, source);
+        RouteOfAdministration route = IntramuscularInjection, double litersPerKg = 2) =>
+        new(code, hormone, route, fraction, fast, slow, hydrolysis, elimination, exposure, exposure, 0, litersPerKg, source);
 
-    private static RouteParameters Route(string code, Hormone hormone, RouteOfAdministration route, double absorption,
-        double elimination, double exposure, double hydrolysis = 0, double lag = 0) =>
-        new(code, hormone, route, 1, absorption, 0, hydrolysis, elimination, exposure, 0, lag, 2, Recorder);
+    internal static RouteParameters Route(string code, Hormone hormone, RouteOfAdministration route, double absorption,
+        double elimination, double exposure, double hydrolysis = 0, double lag = 0, string source = Recorder,
+        double litersPerKg = 2) =>
+        new(code, hormone, route, 1, absorption, 0, hydrolysis, elimination, exposure, 0, lag, litersPerKg, source);
+
+    internal static RouteParameters LayeredGelRoute(string source) =>
+        Route("E2", Hormone.Estradiol, TransdermalGel, absorption: 0, elimination: .41, exposure: 0, source: source);
 
     private static LayeredGelParameters LayeredGel(string brand, decimal strength, double area, double dose,
         double penetration, double loss) => new(brand, strength, area, dose, penetration, loss, .022,

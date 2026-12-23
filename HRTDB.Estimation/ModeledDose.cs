@@ -3,9 +3,20 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Estimation;
 
 // Sources: HRT-Recorder PKcore.swift (route input and superposition); see REFERENCES.md.
-internal sealed record ModeledDose(DateTimeOffset At, RouteParameters Parameters, double Amount, double WearHours = 0,
-    GelApplication? Gel = null)
+internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameters Parameters, double Amount,
+    double? WearHours = null, GelApplication? Gel = null, RouteAdjustment? Adjustment = null)
 {
+    private double ExposureMultiplier => Adjustment?.ExposureMultiplier ?? 1;
+
+    public AppliedDoseParameters GetAppliedParameters(double depotAbsorption)
+    {
+        var rateScale = RateScale(depotAbsorption);
+        var effective = Parameters with { FastRate = Parameters.FastRate * rateScale, SlowRate = Parameters.SlowRate * rateScale };
+        return new(LogId, At, effective, ActiveMassMg: WearHours is null ? Amount : null,
+            PatchInputMgPerHour: WearHours is not null ? Amount : null, PatchWearHours: WearHours,
+            Gel: Gel?.Parameters, ExposureMultiplier: ExposureMultiplier, AdjustmentSource: Adjustment?.Source);
+    }
+
     public double ConcentrationAt(DateTimeOffset at, double depotAbsorption, double bodyWeightKg)
     {
         var hours = (at - At).TotalHours;
@@ -15,16 +26,20 @@ internal sealed record ModeledDose(DateTimeOffset At, RouteParameters Parameters
         }
 
         var p = Parameters;
-        var rateScale = ParameterCatalog.IsDepot(p.Route) ? depotAbsorption : 1;
+        var rateScale = RateScale(depotAbsorption);
+        var swallowedExposure = p.FastFraction < 1 ? p.SwallowedRecyclingExposure : 0;
         var amount = Gel is { } gel ? Amount * gel.FractionAt(hours, p.EliminationRate)
-            : p.Route == RouteOfAdministration.TransdermalPatch
-            ? Amount * p.FastExposure * Kinetics.Infusion(hours, WearHours, p.EliminationRate)
+            : WearHours is { } wear
+            ? Amount * p.FastExposure * Kinetics.Infusion(hours, wear, p.EliminationRate)
             : Amount * (p.FastFraction * p.FastExposure * Kinetics.Chain(hours - p.FastLagHours,
-                p.FastRate * rateScale, p.HydrolysisRate, p.EliminationRate)
-                + (1 - p.FastFraction) * p.SlowExposure * Kinetics.Chain(hours, p.SlowRate * rateScale,
-                    p.Route == RouteOfAdministration.Sublingual ? 0 : p.HydrolysisRate, p.EliminationRate));
+                p.FastRate * rateScale, p.HydrolysisRate, p.FastEliminationRate ?? p.EliminationRate)
+                + ((1 - p.FastFraction) * p.SlowExposure + swallowedExposure) * Kinetics.Chain(hours,
+                    p.SlowRate * rateScale, p.SlowTransitRate ?? (p.Route == RouteOfAdministration.Sublingual ? 0 : p.HydrolysisRate),
+                    p.EliminationRate));
 
         var unitsPerMgPerLiter = p.Hormone == Hormone.Estradiol ? 1e6 : 1e5;
-        return amount * unitsPerMgPerLiter / p.LitersPerKg / bodyWeightKg;
+        return amount * ExposureMultiplier * unitsPerMgPerLiter / p.LitersPerKg / bodyWeightKg;
     }
+
+    private double RateScale(double depotAbsorption) => ParameterCatalog.IsDepot(Parameters.Route) ? depotAbsorption : 1;
 }

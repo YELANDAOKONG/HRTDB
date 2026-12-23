@@ -7,4 +7,17 @@ public sealed record RouteParameters(string CompoundCode, Hormone Hormone, Route
     double FastFraction, double FastRate, double SlowRate, double HydrolysisRate,
     double EliminationRate, double FastExposure, double SlowExposure, double FastLagHours,
     double LitersPerKg, string Source, string? BrandName = null, decimal? StrengthMg = null,
-    MedicationDoseUnit? StrengthUnit = null, decimal? PatchReleaseMcgPerDay = null);
+    MedicationDoseUnit? StrengthUnit = null, decimal? PatchReleaseMcgPerDay = null)
+{
+    /// <summary>Defaults to the shared elimination rate.</summary>
+    public double? FastEliminationRate { get; init; }
+
+    /// <summary>Defaults to the fast transit rate, or zero for the swallowed sublingual branch.</summary>
+    public double? SlowTransitRate { get; init; }
+
+    /// <summary>Additional exposure on the swallowed branch, as a fraction of the full dose.</summary>
+    public double SwallowedRecyclingExposure { get; init; }
+
+    /// <summary>Requires an oil preparation; an ingredient-only dose without vehicle details is warned.</summary>
+    public bool RequiresOilVehicle { get; init; }
+}

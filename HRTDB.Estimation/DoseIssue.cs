@@ -15,5 +15,9 @@ public enum DoseIssue
     UnmatchedRemoval,
     PlannedWearUsed,
     UnsupportedGelApplication,
-    DefaultGelAreaUsed
+    DefaultGelAreaUsed,
+    ExperimentalDepotPrior,
+    UncertainSublingualExposure,
+    UncertainLayeredGelExposure,
+    AssumedOilVehicle
 }

@@ -6,12 +6,15 @@ namespace HRTDB.Estimation;
 internal static class Calibration
 {
     private const int GridIntervals = 48;
-    private static readonly double AmplitudeLimit = Math.Log(20);
-    private static readonly double AbsorptionLimit = Math.Log(4);
+    private const double StudentDegreesOfFreedom = 4;
+    private const double RelativeLossSupport = 3.84;
+    private const double MinimumPredictedForLog = 1e-100;
+    private const double BoundTolerance = 1e-6;
+    private static readonly double _maximumSupportedLogWidth = Math.Log(4);
 
-    public static CalibrationFit Fit(CalibrationMethod method, double baseline, DoseHistory history,
-        IEnumerable<LabDiagnostic> diagnostics)
+    public static CalibrationFit Fit(EstimationRequest request, DoseHistory history, IEnumerable<LabDiagnostic> diagnostics)
     {
+        var method = request.Calibration;
         if (method == CalibrationMethod.None)
         {
             return new(CalibrationStatus.NotRequested);
@@ -20,46 +23,76 @@ internal static class Calibration
         var samples = diagnostics.Where(sample => sample.Disposition == LabDisposition.Used).ToArray();
         if (samples.Length == 0)
         {
-            return new(CalibrationStatus.NoInformativeSamples);
+            return new(CalibrationStatus.NoInformativeSamples, AbsorptionEvidence: method == CalibrationMethod.AmplitudeAndAbsorption
+                ? AbsorptionDiagnostic.NoInformativeSamples : AbsorptionDiagnostic.NotRequested);
         }
 
+        var options = request.CalibrationOptions;
+        var baseline = request.Baseline.GetValueOrDefault();
+        var amplitudeLimit = Math.Log(options.MaximumAmplitudeFold);
+        var absorptionLimit = Math.Log(options.MaximumAbsorptionFold);
+        var amplitudeIntervals = Math.Max(GridIntervals, (int)Math.Ceiling(2 * amplitudeLimit / options.LogResidualScale));
         var observed = samples.Select(sample => Math.Log(sample.Observed!.Value - baseline)).ToArray();
-        var weights = ClusterWeights(samples, out var clusters);
+        var (weights, clusters) = ClusterWeights(samples, options.SampleClusterWidth);
         var amplitudeOnly = Profile(0);
         if (method == CalibrationMethod.Amplitude)
         {
-            return MakeFit(CalibrationStatus.AmplitudeFitted, amplitudeOnly.Amplitude, 0);
+            return MakeFit(CalibrationStatus.AmplitudeFitted, amplitudeOnly.Amplitude, 0, AbsorptionDiagnostic.NotRequested);
         }
 
-        if (clusters < 3)
+        if (clusters < options.MinimumAbsorptionClusters)
         {
-            return MakeFit(CalibrationStatus.AbsorptionNotIdentifiable, amplitudeOnly.Amplitude, 0);
+            return Fallback(AbsorptionDiagnostic.TooFewIndependentSamples);
+        }
+
+        if (!samples.Any(sample => history.HasDepotContributionAt(sample.CollectedAt!.Value)))
+        {
+            return Fallback(AbsorptionDiagnostic.NoDepotContribution);
         }
 
         var points = new (double LogRate, double Amplitude, double Loss)[GridIntervals + 1];
         for (var i = 0; i < points.Length; i++)
         {
-            var logRate = GridPoint(i, AbsorptionLimit);
+            var logRate = GridPoint(i, absorptionLimit);
             var (amplitude, loss) = Profile(logRate);
             points[i] = (logRate, amplitude, loss);
         }
 
         var best = points.MinBy(point => point.Loss);
         // This profile support check is a diagnostic, not a clinical confidence interval.
-        var first = Array.FindIndex(points, point => point.Loss <= best.Loss + 3.84);
-        var last = Array.FindLastIndex(points, point => point.Loss <= best.Loss + 3.84);
-        if (first == 0 || last == GridIntervals || points[last].LogRate - points[first].LogRate >= AbsorptionLimit ||
-            points.Skip(first).Take(last - first + 1).Any(point => point.Loss > best.Loss + 3.84) || IsBounded(best.Amplitude))
+        var lossLimit = best.Loss + RelativeLossSupport;
+        var first = Array.FindIndex(points, point => point.Loss <= lossLimit);
+        var last = Array.FindLastIndex(points, point => point.Loss <= lossLimit);
+        if (first == 0 || last == GridIntervals)
         {
-            return MakeFit(CalibrationStatus.AbsorptionNotIdentifiable, amplitudeOnly.Amplitude, 0);
+            return Fallback(AbsorptionDiagnostic.SearchBoundReached);
         }
 
-        var step = 2 * AbsorptionLimit / GridIntervals;
+        if (points.Skip(first).Take(last - first + 1).Any(point => point.Loss > lossLimit))
+        {
+            return Fallback(AbsorptionDiagnostic.MultipleSupportedRegions);
+        }
+
+        if (points[last].LogRate - points[first].LogRate >= _maximumSupportedLogWidth)
+        {
+            return Fallback(AbsorptionDiagnostic.BroadSupport);
+        }
+
+        var step = 2 * absorptionLimit / GridIntervals;
         var logAbsorption = Refine(best.LogRate - step, best.LogRate + step, logRate => Profile(logRate).Loss);
         var refined = Profile(logAbsorption);
         return IsBounded(refined.Amplitude)
-            ? MakeFit(CalibrationStatus.AbsorptionNotIdentifiable, amplitudeOnly.Amplitude, 0)
-            : MakeFit(CalibrationStatus.AmplitudeAndAbsorptionFitted, refined.Amplitude, logAbsorption);
+            ? Fallback(AbsorptionDiagnostic.AmplitudeAtBound)
+            : MakeFit(CalibrationStatus.AmplitudeAndAbsorptionFitted, refined.Amplitude, logAbsorption, AbsorptionDiagnostic.Identified);
+
+        CalibrationFit Fallback(AbsorptionDiagnostic evidence) =>
+            MakeFit(CalibrationStatus.AbsorptionNotIdentifiable, amplitudeOnly.Amplitude, 0, evidence);
+
+        bool IsBounded(double logAmplitude) => Math.Abs(logAmplitude) >= amplitudeLimit - BoundTolerance;
+
+        CalibrationFit MakeFit(CalibrationStatus status, double logAmplitude, double logAbsorption,
+            AbsorptionDiagnostic evidence) =>
+            new(status, Math.Exp(logAmplitude), Math.Exp(logAbsorption), IsBounded(logAmplitude), clusters, evidence);
 
         (double Amplitude, double Loss) Profile(double logRate)
         {
@@ -68,7 +101,7 @@ internal static class Calibration
             for (var i = 0; i < ratios.Length; i++)
             {
                 var predicted = history.At(samples[i].CollectedAt!.Value, scale);
-                ratios[i] = observed[i] - Math.Log(Math.Max(predicted, 1e-100));
+                ratios[i] = observed[i] - Math.Log(Math.Max(predicted, MinimumPredictedForLog));
             }
 
             double Loss(double logAmplitude)
@@ -76,38 +109,56 @@ internal static class Calibration
                 var sum = 0d;
                 for (var i = 0; i < ratios.Length; i++)
                 {
-                    var z = (ratios[i] - logAmplitude) / .30;
-                    sum += weights[i] * 5 * double.LogP1(z * z / 4);
+                    var z = (ratios[i] - logAmplitude) / options.LogResidualScale;
+                    sum += weights[i] * (StudentDegreesOfFreedom + 1) * double.LogP1(z * z / StudentDegreesOfFreedom);
                 }
                 return sum;
             }
 
-            var bestIndex = 0;
-            var bestLoss = Loss(-AmplitudeLimit);
-            for (var i = 1; i <= GridIntervals; i++)
+            double AmplitudePoint(int index) => (2d * index / amplitudeIntervals - 1) * amplitudeLimit;
+
+            var losses = new double[amplitudeIntervals + 1];
+            for (var i = 0; i < losses.Length; i++)
             {
-                var loss = Loss(GridPoint(i, AmplitudeLimit));
-                if (loss < bestLoss)
+                losses[i] = Loss(AmplitudePoint(i));
+            }
+
+            var best = (Amplitude: -amplitudeLimit, Loss: losses[0]);
+            for (var i = 0; i < losses.Length; i++)
+            {
+                var left = Math.Max(0, i - 1);
+                var right = Math.Min(amplitudeIntervals, i + 1);
+                if (losses[i] > losses[left] || losses[i] > losses[right])
                 {
-                    bestIndex = i;
-                    bestLoss = loss;
+                    continue;
+                }
+
+                if (losses[i] < best.Loss)
+                {
+                    best = (AmplitudePoint(i), losses[i]);
+                }
+
+                // Student-t loss can have several minima, especially with a narrow residual scale.
+                var candidate = Refine(AmplitudePoint(left), AmplitudePoint(right), Loss);
+                var candidateLoss = Loss(candidate);
+                if (candidateLoss < best.Loss)
+                {
+                    best = (candidate, candidateLoss);
                 }
             }
 
-            var candidate = Refine(GridPoint(Math.Max(0, bestIndex - 1), AmplitudeLimit),
-                GridPoint(Math.Min(GridIntervals, bestIndex + 1), AmplitudeLimit), Loss);
-            return Loss(candidate) < bestLoss ? (candidate, Loss(candidate)) : (GridPoint(bestIndex, AmplitudeLimit), bestLoss);
+            return best;
         }
     }
 
-    private static double[] ClusterWeights(LabDiagnostic[] samples, out int clusters)
+    private static (double[] Weights, int Clusters) ClusterWeights(LabDiagnostic[] samples, TimeSpan width)
     {
         var weights = new double[samples.Length];
-        clusters = 0;
+        var clusters = 0;
         for (var start = 0; start < samples.Length;)
         {
             var end = start + 1;
-            while (end < samples.Length && samples[end].CollectedAt - samples[start].CollectedAt < TimeSpan.FromHours(6))
+            while (end < samples.Length && samples[end].CollectedAt - samples[start].CollectedAt < width)
             {
                 end++;
             }
@@ -117,7 +168,7 @@ internal static class Calibration
             start = end;
         }
 
-        return weights;
+        return (weights, clusters);
     }
 
     private static double GridPoint(int index, double limit) => (2d * index / GridIntervals - 1) * limit;
@@ -128,15 +179,16 @@ internal static class Calibration
         {
             var a = (2 * left + right) / 3;
             var b = (left + 2 * right) / 3;
-            if (loss(a) < loss(b)) right = b;
-            else left = a;
+            if (loss(a) < loss(b))
+            {
+                right = b;
+            }
+            else
+            {
+                left = a;
+            }
         }
 
         return (left + right) / 2;
     }
-
-    private static bool IsBounded(double logAmplitude) => Math.Abs(logAmplitude) >= AmplitudeLimit - 1e-6;
-
-    private static CalibrationFit MakeFit(CalibrationStatus status, double logAmplitude, double logAbsorption) =>
-        new(status, Math.Exp(logAmplitude), Math.Exp(logAbsorption), IsBounded(logAmplitude));
 }

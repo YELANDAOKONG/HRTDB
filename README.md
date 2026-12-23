@@ -64,4 +64,14 @@ Use `HRTDB.Estimation.HormoneEstimator.Run` with one profile's dose snapshots an
 
 Without an explicit endogenous baseline the curve represents only the modeled contribution of recorded doses. Calibration requires a baseline assumption and the ID of the matching total-hormone lab marker. `AmplitudeAndAbsorption` keeps the population absorption rate when samples cannot distinguish kinetics from a change in amplitude. Check dose and lab diagnostics before interpreting a partial estimate. A historical run needs record versions available at its cutoff; the current database does not reconstruct older revisions. A forecast uses known doses only, and wear estimated from a patch plan is flagged.
 
+Select population priors independently of the model and calibration with `EstimationRequest.ParameterSetId` and `ParameterSetVersion`, for example `"Kira"` and `"1.0.0"`. See `ParameterCatalog.AvailableSets` for the registered pairs. Omitting the selection uses `HRTDB` / `1.0.0`, which preserves the original population curves. There is no fallback to another set or model when the selected pair does not cover a preparation. The result reports `ParameterSet` metadata and `AppliedParameters` per modeled ingredient, including resolved rates, exposure adjustments, and patch or gel inputs. Run-wide amplitude is reported separately.
+
+`EstimationRequest.RouteAdjustments` applies source-labeled, run-local changes before calibration. `CalibrationOptions` controls bounds, robust error scale, and evidence gates. Neither changes the selected parameter set. `AbsorptionEvidence` explains why an absorption fit was or was not identified. Experimental EU depots and uncertain sublingual or layered gel exposures still return curves with dose diagnostics; these warnings are distinct from incomplete history.
+
 These models are not intended for dosing decisions. See [pharmacokinetic references](REFERENCES.md#pharmacokinetic-estimation) for formulation coverage and known discrepancies with measured data.
+
+## License
+
+Copyright (c) 2026 YELANDAOKONG.
+
+HRTDB is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Copies previously distributed under the MIT License remain available under those terms. Third-party dependencies and materials cited in [REFERENCES.md](REFERENCES.md) retain their own license terms, if any.

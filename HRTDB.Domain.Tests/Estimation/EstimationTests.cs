@@ -59,6 +59,283 @@ public sealed class EstimationTests
     }
 
     [Fact]
+    public void ParameterSets_RequireAnExactKnownIdentityAndKeepTheDefaultCurve()
+    {
+        var request = Request();
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var defaultResult = HormoneEstimator.Run(request, [dose]);
+        var explicitDefault = HormoneEstimator.Run(request with { ParameterSetId = "HRTDB", ParameterSetVersion = "1.0.0" }, [dose]);
+
+        Assert.Equal(defaultResult.At(Start.AddHours(48)), explicitDefault.At(Start.AddHours(48)));
+        Assert.Equal(explicitDefault.ParameterSet, Assert.Single(ParameterCatalog.AvailableSets, set => set.Id == "HRTDB"));
+        Assert.Equal(6, ParameterCatalog.AvailableSets.Length);
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { ParameterSetId = "Unknown" }, [dose]));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { ParameterSetVersion = "2.0.0" }, [dose]));
+    }
+
+    [Theory]
+    [InlineData("Recorder", .062258288229969413)]
+    [InlineData("Transmtf", .0623)]
+    [InlineData("Kira", .078)]
+    [InlineData("Oyama", .0623)]
+    [InlineData("Featherline", .078)]
+    public void ParameterSets_SameDepotFormula_UsesEachReviewedEstradiolValeratePrior(string id, double exposure)
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var result = HormoneEstimator.Run(Request() with { ParameterSetId = id }, [dose]);
+
+        Assert.Equal(id, result.ParameterSet.Id);
+        var applied = Assert.Single(result.AppliedParameters);
+        Assert.Equal(dose.Id, applied.LogId);
+        Assert.Equal(exposure, applied.Route.FastExposure);
+        Assert.Equal(exposure, applied.Route.SlowExposure);
+        foreach (var hour in new[] { 2, 24, 48, 168, 336 })
+        {
+            var shape = .4 * Chain(hour, .0216, .07, .041) + .6 * Chain(hour, .0138, .07, .041);
+            Assert.Equal(5 * (272.38 / 356.5) * exposure * shape * 1e6 / 140, result.At(Start.AddHours(hour)).Exogenous, 8);
+        }
+    }
+
+    [Fact]
+    public void ParameterSets_SameOyamaPrior_SeparatesFormulaAndCalibration()
+    {
+        var dose = Direct(IntramuscularInjection, "TE", 100);
+        var request = Request(Hormone.Testosterone) with { ParameterSetId = "Oyama", Baseline = 10 };
+        var dual = HormoneEstimator.Run(request, [dose]);
+        var single = HormoneEstimator.Run(request with { Model = EstimationModel.SingleDepot }, [dose]);
+        var recorder = HormoneEstimator.Run(request with { ParameterSetId = "Recorder" }, [dose]);
+        var at = Start.AddHours(72);
+        var report = Report(at, at.AddHours(1), (decimal)(10 + 1.4 * dual.At(at).Exogenous), LabUnit.NgPerDl);
+        var calibrated = HormoneEstimator.Run(request with { Calibration = CalibrationMethod.Amplitude }, [dose], [report]);
+
+        var prior = Assert.Single(dual.AppliedParameters).Route;
+        var reduced = Assert.Single(single.AppliedParameters).Route;
+        Assert.Equal(.4, prior.FastFraction);
+        Assert.Equal(.2, prior.HydrolysisRate);
+        Assert.Equal(.035, prior.EliminationRate);
+        Assert.Equal(1, prior.LitersPerKg);
+        Assert.Equal(1, reduced.FastFraction);
+        Assert.Equal(1 / (.4 / .035 + .6 / .008), reduced.FastRate, 12);
+        Assert.NotEqual(dual.At(at).Exogenous, single.At(at).Exogenous);
+        Assert.NotEqual(dual.At(at).Exogenous, recorder.At(at).Exogenous);
+        Assert.Equal(dual.ParameterSet, single.ParameterSet);
+        Assert.Equal(dual.ParameterSet, calibrated.ParameterSet);
+        Assert.Equal(dual.AppliedParameters[0], calibrated.AppliedParameters[0]);
+        Assert.Equal(1.4, calibrated.Amplitude, 5);
+    }
+
+    [Fact]
+    public void ParameterSets_KiraSublingual_UsesTheSelectedTierAndBothBranchRates()
+    {
+        var dose = Direct(Sublingual, "E2", 1);
+        dose.SublingualDurationMinutes = 10;
+        var result = HormoneEstimator.Run(Request() with { ParameterSetId = "Kira" }, [dose]);
+        var baseline = HormoneEstimator.Run(Request(), [dose]);
+
+        var applied = Assert.Single(result.AppliedParameters).Route;
+        Assert.Equal(.06, applied.FastFraction);
+        Assert.Equal(1.2, applied.FastEliminationRate);
+        Assert.Equal(.004, applied.SwallowedRecyclingExposure);
+        Assert.All(new[] { result, baseline }, estimate =>
+            Assert.Equal(DoseIssue.UncertainSublingualExposure, Assert.Single(estimate.DoseDiagnostics).Issue));
+        foreach (var hour in new[] { 1, 3, 8, 24 })
+        {
+            var fast = .06 * Bateman(hour, 1.8, 1.2);
+            var slow = (.94 * .03 + .004) * Bateman(hour, .045, .41);
+            Assert.Equal((fast + slow) * 1e6 / 140, result.At(Start.AddHours(hour)).Exogenous, 8);
+        }
+
+        Assert.True(result.At(Start.AddHours(1)).Exogenous < baseline.At(Start.AddHours(1)).Exogenous);
+        Assert.False(result.At(Start.AddHours(1)).HasIncompleteHistory);
+    }
+
+    [Fact]
+    public void ParameterSets_Divigel_RequiresAnExactPreparationAndExplicitLayeredModel()
+    {
+        var product = Product("E2");
+        product.BrandName = "Divigel";
+        product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", 1, MedicationDoseUnit.Gram)] };
+        var dose = ProductDose(product, TransdermalGel, 1);
+        dose.AdministrationSite = "Thigh";
+        dose.GelWashAfterHours = 2;
+        var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel, ParameterSetId = "Transmtf" };
+        var estimate = HormoneEstimator.Run(request, [dose]);
+        var alternateModel = HormoneEstimator.Run(request with { Model = EstimationModel.DualDepot }, [dose]);
+        var defaultSet = HormoneEstimator.Run(request with { ParameterSetId = "HRTDB" }, [dose]);
+        product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", .6m, MedicationDoseUnit.Gram)] };
+        var otherStrength = ProductDose(product, TransdermalGel, 1);
+        otherStrength.AdministrationSite = "Thigh";
+        var mismatch = HormoneEstimator.Run(request, [otherStrength]);
+
+        var applied = Assert.Single(estimate.AppliedParameters);
+        var gel = Assert.IsType<AppliedGelParameters>(applied.Gel);
+        Assert.Equal("Divigel", gel.Prior.BrandName);
+        Assert.Equal(200, gel.AreaCm2);
+        Assert.Equal(2, gel.WashAfterHours);
+        Assert.Equal(.168, gel.PenetrationRate);
+        Assert.Equal(.024, gel.ReservoirReleaseRate);
+        var expected = .168 / 1.4 * Chain(1, 1.4, .024, .41) * 1e6 / 140;
+        Assert.Equal(expected, estimate.At(Start.AddHours(1)).Exogenous, 8);
+        Assert.Contains(estimate.DoseDiagnostics, diagnostic => diagnostic.Issue == DoseIssue.UncertainLayeredGelExposure);
+        Assert.All(new[] { alternateModel, defaultSet, mismatch }, unsupported =>
+        {
+            Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(unsupported.DoseDiagnostics).Issue);
+            Assert.True(unsupported.At(Start.AddHours(1)).HasIncompleteHistory);
+            Assert.Empty(unsupported.AppliedParameters);
+        });
+    }
+
+    [Fact]
+    public void ParameterSets_MissingRouteDoesNotBorrowDefaultsButExperimentalDepotStillRuns()
+    {
+        var estradiol = Direct(IntramuscularInjection, "EU", 20);
+        var testosterone = Direct(IntramuscularInjection, "TC", 100);
+        var unsupported = HormoneEstimator.Run(Request(Hormone.Testosterone) with { ParameterSetId = "Kira", Baseline = 10 }, [testosterone]);
+        var experiment = HormoneEstimator.Run(Request() with { ParameterSetId = "Transmtf" }, [estradiol]);
+
+        Assert.Equal(DoseIssue.ExperimentalDepotPrior, Assert.Single(experiment.DoseDiagnostics).Issue);
+        Assert.False(experiment.At(Start.AddDays(1)).HasIncompleteHistory);
+        Assert.True(experiment.At(Start.AddDays(1)).Exogenous > 0);
+        Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(unsupported.DoseDiagnostics).Issue);
+        Assert.Empty(unsupported.AppliedParameters);
+        Assert.Null(unsupported.At(Start.AddDays(1)).Total);
+        var invalidAdjustment = unsupported.Request with { RouteAdjustments = [new("TC", IntramuscularInjection, "Test")] };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(invalidAdjustment, [testosterone]));
+    }
+
+    [Fact]
+    public void ParameterSets_KiraCypionate_DoesNotSilentlyTreatAqueousSuspensionsAsOil()
+    {
+        var product = Product("EC");
+        product.BrandName = "Test suspension";
+        product.CompoundInfo = new() { VehicleOrBase = "Aqueous", Ingredients = [new("Estradiol cypionate", "EC", 5m, MedicationDoseUnit.Ml)] };
+        var aqueous = ProductDose(product, IntramuscularInjection, 5);
+        var oil = ProductDose(BuiltInMedicationCatalog.Find("depo-estradiol-5-mg-per-ml")!.CreateMedication(_profileId), IntramuscularInjection, 5);
+        var untyped = Direct(IntramuscularInjection, "EC", 5);
+        var request = Request() with { ParameterSetId = "Kira" };
+
+        var unsupported = HormoneEstimator.Run(request, [aqueous]);
+        var supported = HormoneEstimator.Run(request, [oil]);
+        var assumption = HormoneEstimator.Run(request, [untyped]);
+
+        Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(unsupported.DoseDiagnostics).Issue);
+        Assert.Empty(unsupported.AppliedParameters);
+        Assert.Empty(supported.DoseDiagnostics);
+        Assert.True(supported.At(Start.AddDays(2)).Exogenous > 0);
+        Assert.Equal(DoseIssue.AssumedOilVehicle, Assert.Single(assumption.DoseDiagnostics).Issue);
+        Assert.Equal(supported.At(Start.AddDays(2)), assumption.At(Start.AddDays(2)));
+    }
+
+    [Fact]
+    public void ParameterSets_OyamaTestosteroneGel_MatchesAndroGelOnePercentOnly()
+    {
+        var product = Product("T");
+        product.BrandName = "AndroGel";
+        product.CompoundInfo = new() { Ingredients = [new("Testosterone", "T", 10, MedicationDoseUnit.Gram)] };
+        var onePercent = ProductDose(product, TransdermalGel, 50);
+        onePercent.AdministrationSite = "Arm";
+        var otherProduct = BuiltInMedicationCatalog.Find("androgel-pump-1-62-percent")!.CreateMedication(_profileId);
+        var otherStrength = ProductDose(otherProduct, TransdermalGel, 40.5m);
+        otherStrength.AdministrationSite = "Arm";
+        var request = Request(Hormone.Testosterone) with { ParameterSetId = "Oyama" };
+
+        var estimate = HormoneEstimator.Run(request, [onePercent]);
+        var mismatch = HormoneEstimator.Run(request, [otherStrength]);
+
+        Assert.Equal(10m, Assert.Single(estimate.AppliedParameters).Route.StrengthMg);
+        Assert.Equal(50 * .1 * Bateman(4, .05, .5) * 1e5 / 70, estimate.At(Start.AddHours(4)).Exogenous, 8);
+        Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(mismatch.DoseDiagnostics).Issue);
+        Assert.Empty(mismatch.AppliedParameters);
+    }
+
+    [Fact]
+    public void ParameterSets_NamedPatchWithNoRate_KeepsMissingReleaseDiagnostic()
+    {
+        var product = Product("T");
+        product.BrandName = "Androderm";
+        var patch = Patch(product, Start);
+        var result = HormoneEstimator.Run(Request(Hormone.Testosterone) with { ParameterSetId = "Recorder" }, [patch]);
+
+        Assert.Equal(DoseIssue.MissingReleaseRate, Assert.Single(result.DoseDiagnostics).Issue);
+        Assert.Empty(result.AppliedParameters);
+    }
+
+    [Fact]
+    public void ParameterSets_RecorderOralValerateUsesTheDispatchedBatemanKernel()
+    {
+        var dose = Direct(Oral, "EV", 2);
+        var original = HormoneEstimator.Run(Request(), [dose]);
+        var recorder = HormoneEstimator.Run(Request() with { ParameterSetId = "Recorder" }, [dose]);
+        var at = Start.AddHours(4);
+
+        Assert.Equal(0, Assert.Single(recorder.AppliedParameters).Route.HydrolysisRate);
+        Assert.Equal(.07, Assert.Single(original.AppliedParameters).Route.HydrolysisRate);
+        Assert.Equal(2 * (272.38 / 356.5) * .03 * Bateman(4, .05, .41) * 1e6 / 140, recorder.At(at).Exogenous, 8);
+        Assert.NotEqual(recorder.At(at).Exogenous, original.At(at).Exogenous);
+    }
+
+    [Fact]
+    public void RouteAdjustments_ApplyOnlyToMatchingDosesAndDoNotChangeTheCatalog()
+    {
+        var injectable = Direct(IntramuscularInjection, "EV", 5);
+        var oral = Direct(Oral, "EV", 2);
+        var request = Request();
+        var epoch = Start.AddHours(4);
+        var original = HormoneEstimator.Run(request, [injectable, oral]);
+        var injectionContribution = HormoneEstimator.Run(request, [injectable]).At(epoch).Exogenous;
+        var adjustment = new RouteAdjustment("EV", IntramuscularInjection, "Synthetic sensitivity test")
+        {
+            ExposureMultiplier = 2
+        };
+
+        var adjusted = HormoneEstimator.Run(request with { RouteAdjustments = [adjustment] }, [injectable, oral]);
+
+        Assert.Equal(original.At(epoch).Exogenous + injectionContribution, adjusted.At(epoch).Exogenous, 8);
+        Assert.Equal(adjustment, Assert.Single(adjusted.Request.RouteAdjustments));
+        var applied = Assert.Single(adjusted.AppliedParameters, entry => entry.LogId == injectable.Id);
+        Assert.Equal(adjustment.Source, applied.AdjustmentSource);
+        Assert.Equal(2, applied.ExposureMultiplier);
+        Assert.Equal(original.At(epoch), HormoneEstimator.Run(request, [injectable, oral]).At(epoch));
+    }
+
+    [Fact]
+    public void RouteAdjustments_ThreeCoincidentRates_MatchTheAnalyticalLimit()
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        const double rate = .041;
+        const double hours = 48;
+        var adjustment = new RouteAdjustment("EV", IntramuscularInjection, "Coincident-rate reference")
+        {
+            FastFraction = 1,
+            AbsorptionRateMultiplier = rate / .0216,
+            HydrolysisRateMultiplier = rate / .07,
+        };
+        var expected = 5 * (272.38 / 356.5) * .062258288229969413 * Math.Pow(rate * hours, 2) / 2
+            * Math.Exp(-rate * hours) * 1e6 / 140;
+
+        var result = HormoneEstimator.Run(Request() with { RouteAdjustments = [adjustment] }, [dose]);
+
+        Assert.Equal(expected, result.At(Start.AddHours(hours)).Exogenous, 8);
+    }
+
+    [Fact]
+    public void RouteAdjustments_RejectUnsupportedFieldsAndDuplicateKeys()
+    {
+        var request = Request();
+        var patch = new RouteAdjustment("E2", TransdermalPatch, "Synthetic sensitivity test");
+        var depot = new RouteAdjustment("EV", IntramuscularInjection, "Synthetic sensitivity test");
+
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
+            { RouteAdjustments = [patch with { AbsorptionRateMultiplier = 2 }] }, []));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
+            { RouteAdjustments = [depot with { FastFraction = double.NaN }] }, []));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
+            { RouteAdjustments = [depot, depot with { CompoundCode = " ev " }] }, []));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
+            { RouteAdjustments = [depot with { Route = UnspecifiedInjection }] }, []));
+    }
+
+    [Fact]
     public void Estimate_UsesOriginalDoseSnapshot_AndDoesNotRetainMutableRecords()
     {
         var product = Product("E2");
@@ -88,6 +365,10 @@ public sealed class EstimationTests
             ((1 - Math.Exp(-.41 * 12)) * Math.Exp(-.41 * 4) + (1 - Math.Exp(-.41 * 12)));
         Assert.Equal(expected, result.At(Start.AddHours(16)).Exogenous, 8);
         Assert.Empty(result.DoseDiagnostics);
+        var applied = Assert.Single(result.AppliedParameters, entry => entry.LogId == a.Id);
+        Assert.Equal(100d / 24_000, applied.PatchInputMgPerHour);
+        Assert.Equal(12, applied.PatchWearHours);
+        Assert.Null(applied.ActiveMassMg);
     }
 
     [Fact]
@@ -161,7 +442,8 @@ public sealed class EstimationTests
         log.AdministrationSite = "Upper arm";
         var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel };
         var unwashed = HormoneEstimator.Run(request, [log]);
-        Assert.Equal(DoseIssue.DefaultGelAreaUsed, Assert.Single(unwashed.DoseDiagnostics).Issue);
+        Assert.Equal([DoseIssue.DefaultGelAreaUsed, DoseIssue.UncertainLayeredGelExposure],
+            unwashed.DoseDiagnostics.Select(diagnostic => diagnostic.Issue).ToArray());
 
         log.GelAreaCm2 = 750;
         log.GelWashAfterHours = 1;
@@ -170,7 +452,8 @@ public sealed class EstimationTests
         var after = Start.AddHours(4);
 
         Assert.Equal(unwashed.At(Start.AddHours(1)), washed.At(Start.AddHours(1)));
-        Assert.Empty(washed.DoseDiagnostics);
+        Assert.Equal(DoseIssue.UncertainLayeredGelExposure, Assert.Single(washed.DoseDiagnostics).Issue);
+        Assert.False(washed.At(after).HasIncompleteHistory);
         Assert.InRange(washed.At(after).Exogenous, 1, unwashed.At(after).Exogenous - 1);
         Assert.Equal(DoseIssue.UnsupportedGelApplication, Assert.Single(switchNotAllowed.DoseDiagnostics).Issue);
     }
@@ -186,6 +469,27 @@ public sealed class EstimationTests
         var result = HormoneEstimator.Run(Request() with { Model = EstimationModel.DualDepotWithLayeredGel }, [log]);
 
         Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(result.DoseDiagnostics).Issue);
+    }
+
+    [Fact]
+    public void LayeredGel_PenetrationAndExposureCanBeAdjustedIndependently()
+    {
+        var product = BuiltInMedicationCatalog.Find("oestrogel-pump-0-06-percent")!.CreateMedication(_profileId);
+        var log = ProductDose(product, TransdermalGel, 1.5m);
+        log.AdministrationSite = "Arm";
+        log.GelAreaCm2 = 750;
+        var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel };
+        var adjustment = new RouteAdjustment("E2", TransdermalGel, "Synthetic sensitivity test");
+        var at = Start.AddHours(3);
+        var original = HormoneEstimator.Run(request, [log]).At(at).Exogenous;
+
+        var scaledExposure = HormoneEstimator.Run(request with
+            { RouteAdjustments = [adjustment with { ExposureMultiplier = 2 }] }, [log]);
+        var scaledPenetration = HormoneEstimator.Run(request with
+            { RouteAdjustments = [adjustment with { GelPenetrationMultiplier = 2 }] }, [log]);
+
+        Assert.Equal(2 * original, scaledExposure.At(at).Exogenous, 8);
+        Assert.InRange(scaledPenetration.At(at).Exogenous, original + .01, 2 * original - .01);
     }
 
     [Fact]
@@ -297,6 +601,8 @@ public sealed class EstimationTests
         var result = HormoneEstimator.Run(request, [dose], closeLabs);
 
         Assert.Equal(CalibrationStatus.AbsorptionNotIdentifiable, result.CalibrationStatus);
+        Assert.Equal(AbsorptionDiagnostic.TooFewIndependentSamples, result.AbsorptionEvidence);
+        Assert.Equal(1, result.IndependentSampleClusters);
         Assert.Equal(1, result.DepotAbsorption);
         Assert.NotEqual(1, result.Amplitude);
     }
@@ -312,7 +618,74 @@ public sealed class EstimationTests
 
         Assert.All(result.LabDiagnostics, lab => Assert.Equal(LabDisposition.Used, lab.Disposition));
         Assert.Equal(CalibrationStatus.AbsorptionNotIdentifiable, result.CalibrationStatus);
+        Assert.Equal(AbsorptionDiagnostic.NoDepotContribution, result.AbsorptionEvidence);
         Assert.Equal(1, result.DepotAbsorption);
+    }
+
+    [Fact]
+    public void CalibrationOptions_RespectAmplitudeBoundAndMinimumPredictedContribution()
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var collected = Start.AddHours(48);
+        var lab = Report(collected, collected.AddHours(1), 1000);
+        var request = Request() with
+        {
+            Calibration = CalibrationMethod.Amplitude,
+            Baseline = 20,
+            CalibrationOptions = new() { MaximumAmplitudeFold = 1.2 },
+        };
+
+        var bounded = HormoneEstimator.Run(request, [dose], [lab]);
+        var filtered = HormoneEstimator.Run(request with
+            { CalibrationOptions = request.CalibrationOptions with { MinimumDrugContribution = 400 } }, [dose], [lab]);
+
+        Assert.Equal(1.2, bounded.Amplitude, 10);
+        Assert.True(bounded.AmplitudeAtBound);
+        Assert.Equal(CalibrationStatus.NoInformativeSamples, filtered.CalibrationStatus);
+        Assert.Equal(LabDisposition.InsufficientDrugContribution, Assert.Single(filtered.LabDiagnostics).Disposition);
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
+            { CalibrationOptions = new() { MinimumAbsorptionClusters = 2 } }, [dose], [lab]));
+    }
+
+    [Fact]
+    public void CalibrationOptions_NarrowResidualScale_ResolvesTheBetterAmplitudeMinimum()
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var request = Request() with { ParameterSetId = "Kira" };
+        var population = HormoneEstimator.Run(request, [dose]);
+        var reports = new[] { (24, 1.10), (48, 1.10), (72, 1.47) }.Select(point =>
+        {
+            var at = Start.AddHours(point.Item1);
+            return Report(at, at.AddHours(1), (decimal)(10 + point.Item2 * population.At(at).Exogenous));
+        });
+
+        var result = HormoneEstimator.Run(request with
+        {
+            Calibration = CalibrationMethod.Amplitude,
+            Baseline = 10,
+            CalibrationOptions = new() { MaximumAmplitudeFold = 100, LogResidualScale = .01 },
+        }, [dose], reports);
+
+        Assert.Equal(CalibrationStatus.AmplitudeFitted, result.CalibrationStatus);
+        Assert.InRange(result.Amplitude, 1.10, 1.103);
+    }
+
+    [Fact]
+    public void CalibrationOptions_UseConfiguredClusteringWithoutBypassingEvidenceFloor()
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var labs = new[] { 12, 15, 18 }.Select(hours => Report(Start.AddHours(hours), Start.AddHours(hours + 1), 180)).ToArray();
+        var request = Request() with { Calibration = CalibrationMethod.AmplitudeAndAbsorption, Baseline = 10 };
+
+        var original = HormoneEstimator.Run(request, [dose], labs);
+        var custom = HormoneEstimator.Run(request with
+        {
+            CalibrationOptions = new() { SampleClusterWidth = TimeSpan.FromHours(3), MinimumAbsorptionClusters = 4 }
+        }, [dose], labs);
+
+        Assert.Equal(2, original.IndependentSampleClusters);
+        Assert.Equal(3, custom.IndependentSampleClusters);
+        Assert.Equal(AbsorptionDiagnostic.TooFewIndependentSamples, custom.AbsorptionEvidence);
     }
 
     [Fact]
@@ -350,8 +723,12 @@ public sealed class EstimationTests
         var fitted = HormoneEstimator.Run(request, [dose], reports);
 
         Assert.Equal(CalibrationStatus.AmplitudeAndAbsorptionFitted, fitted.CalibrationStatus);
+        Assert.Equal(AbsorptionDiagnostic.Identified, fitted.AbsorptionEvidence);
         Assert.Equal(1.25, fitted.Amplitude, 4);
         Assert.Equal(1.5, fitted.DepotAbsorption, 4);
+        var parameters = Assert.Single(fitted.AppliedParameters);
+        Assert.Equal(fitted.DepotAbsorption * .0216, parameters.Route.FastRate);
+        Assert.Equal(fitted.DepotAbsorption * .0138, parameters.Route.SlowRate);
         Assert.All(fitted.LabDiagnostics, lab => Assert.InRange(lab.Residual!.Value, -.01, .01));
     }
 
@@ -451,4 +828,7 @@ public sealed class EstimationTests
     private static double Chain(double hour, double a, double b, double c) => a * b *
         (Math.Exp(-a * hour) / ((b - a) * (c - a)) + Math.Exp(-b * hour) / ((a - b) * (c - b))
         + Math.Exp(-c * hour) / ((a - c) * (b - c)));
+
+    private static double Bateman(double hour, double absorption, double elimination) =>
+        absorption * (Math.Exp(-absorption * hour) - Math.Exp(-elimination * hour)) / (elimination - absorption);
 }

@@ -26,11 +26,19 @@ public static class HormoneEstimator
             throw new ArgumentException("Calibration requires a total hormone marker and an explicit baseline.", nameof(request));
         }
 
+        if (request.CalibrationOptions is null || !request.CalibrationOptions.IsValid())
+        {
+            throw new ArgumentException("Calibration options contain invalid bounds or evidence limits.", nameof(request));
+        }
+
+        var parameterSet = ParameterCatalog.Find(request.ParameterSetId, request.ParameterSetVersion)
+            ?? throw new ArgumentException("Provide a registered parameter set ID and version.", nameof(request));
+        var adjustments = ValidateAdjustments(request, parameterSet);
         request = request with { AsOf = request.AsOf.ToUniversalTime() };
-        var history = new DoseHistory(request, medicationLogs);
+        var history = new DoseHistory(request, medicationLogs, parameterSet, adjustments);
         var unit = request.Hormone == Hormone.Estradiol ? LabUnit.PgPerMl : LabUnit.NgPerDl;
         var labs = LabEvidence.Collect(request, history, labReports ?? [], unit);
-        var fit = Calibration.Fit(request.Calibration, request.Baseline.GetValueOrDefault(), history, labs);
+        var fit = Calibration.Fit(request, history, labs);
         var results = labs.ToBuilder();
         for (var i = 0; i < results.Count; i++)
         {
@@ -42,6 +50,38 @@ public static class HormoneEstimator
             }
         }
 
-        return new(request, unit, history, fit, results.ToImmutable());
+        return new(request, unit, history, fit, results.ToImmutable(), parameterSet.Info);
+    }
+
+    private static Dictionary<(string Compound, RouteOfAdministration Route), RouteAdjustment> ValidateAdjustments(
+        EstimationRequest request, ParameterSet parameterSet)
+    {
+        if (request.RouteAdjustments.IsDefault)
+        {
+            throw new ArgumentException("Route adjustments must be an initialized collection.", nameof(request));
+        }
+
+        var adjustments = new Dictionary<(string, RouteOfAdministration), RouteAdjustment>();
+        foreach (var adjustment in request.RouteAdjustments)
+        {
+            if (adjustment is null || ParameterCatalog.CanonicalCompoundCode(adjustment.CompoundCode) is not { Length: > 0 } compound)
+            {
+                throw new ArgumentException("Each route adjustment requires a compound code.", nameof(request));
+            }
+
+            var parameters = parameterSet.EntriesFor(request.Model).Where(entry => entry.Hormone == request.Hormone &&
+                entry.CompoundCode == compound && entry.Route == adjustment.Route);
+            if (!parameters.Any() || parameters.Any(entry => !adjustment.IsValidFor(entry, request.Model)))
+            {
+                throw new ArgumentException("Route adjustments require valid values and a source for a supported compound and route.", nameof(request));
+            }
+
+            if (!adjustments.TryAdd((compound, adjustment.Route), adjustment))
+            {
+                throw new ArgumentException("Provide at most one adjustment per compound and route.", nameof(request));
+            }
+        }
+
+        return adjustments;
     }
 }
