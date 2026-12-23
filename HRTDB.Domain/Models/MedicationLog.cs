@@ -32,7 +32,6 @@ public class MedicationLog : TrackedRecord
         Date = source.Date;
         Time = source.Time;
         IsTimestampEstimated = source.IsTimestampEstimated;
-        TimeZoneId = source.TimeZoneId;
         _eventType = source.EventType;
         StartEventId = source.StartEventId;
         AdministrationSite = source.AdministrationSite;
@@ -82,7 +81,6 @@ public class MedicationLog : TrackedRecord
     /// reconstructing from memory).
     /// </summary>
     public bool IsTimestampEstimated { get; set; }
-    public string? TimeZoneId { get; set; }
 
     public virtual MedicationEventType EventType
     {
@@ -102,8 +100,16 @@ public class MedicationLog : TrackedRecord
 
     public MedicationStatus Status { get; set; }
     public Guid? PlanDoseId { get; set; }
-    public DateTimeOffset? ScheduledAt { get; set; }
-    public DateTimeOffset? DeferredUntil { get; set; }
+    public DateTimeOffset? ScheduledAt
+    {
+        get;
+        set => field = value?.ToUniversalTime();
+    }
+    public DateTimeOffset? DeferredUntil
+    {
+        get;
+        set => field = value?.ToUniversalTime();
+    }
     public decimal? ScheduledDose { get; set; }
     public MedicationDoseUnit? ScheduledDoseUnit { get; set; }
 

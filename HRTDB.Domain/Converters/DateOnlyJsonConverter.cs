@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Newtonsoft.Json;
 
 namespace HRTDB.Domain.Converters;
@@ -12,7 +14,7 @@ public sealed class DateOnlyJsonConverter : JsonConverter<DateOnly>
 
     /// <inheritdoc />
     public override void WriteJson(JsonWriter writer, DateOnly value, JsonSerializer serializer)
-        => writer.WriteValue(value.ToString(Format));
+        => writer.WriteValue(value.ToString(Format, CultureInfo.InvariantCulture));
 
     /// <inheritdoc />
     public override DateOnly ReadJson(
@@ -26,7 +28,7 @@ public sealed class DateOnlyJsonConverter : JsonConverter<DateOnly>
             ?? throw new JsonSerializationException("Expected a date string but got null.");
 
         return DateOnly.ParseExact(raw, Format,
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
     }
 }
 
@@ -44,7 +46,7 @@ public sealed class NullableDateOnlyJsonConverter : JsonConverter<DateOnly?>
         if (value is null)
             writer.WriteNull();
         else
-            writer.WriteValue(value.Value.ToString(Format));
+            writer.WriteValue(value.Value.ToString(Format, CultureInfo.InvariantCulture));
     }
 
     /// <inheritdoc />
@@ -62,6 +64,6 @@ public sealed class NullableDateOnlyJsonConverter : JsonConverter<DateOnly?>
             ?? throw new JsonSerializationException("Expected a date string but got null.");
 
         return DateOnly.ParseExact(raw, Format,
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
     }
 }

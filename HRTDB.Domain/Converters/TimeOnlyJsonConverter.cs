@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Newtonsoft.Json;
 
 namespace HRTDB.Domain.Converters;
@@ -12,7 +14,7 @@ public sealed class TimeOnlyJsonConverter : JsonConverter<TimeOnly>
 
     /// <inheritdoc />
     public override void WriteJson(JsonWriter writer, TimeOnly value, JsonSerializer serializer)
-        => writer.WriteValue(value.ToString(Format));
+        => writer.WriteValue(value.ToString(Format, CultureInfo.InvariantCulture));
 
     /// <inheritdoc />
     public override TimeOnly ReadJson(
@@ -26,7 +28,7 @@ public sealed class TimeOnlyJsonConverter : JsonConverter<TimeOnly>
             ?? throw new JsonSerializationException("Expected a time string but got null.");
 
         return TimeOnly.ParseExact(raw, Format,
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
     }
 }
 
@@ -44,7 +46,7 @@ public sealed class NullableTimeOnlyJsonConverter : JsonConverter<TimeOnly?>
         if (value is null)
             writer.WriteNull();
         else
-            writer.WriteValue(value.Value.ToString(Format));
+            writer.WriteValue(value.Value.ToString(Format, CultureInfo.InvariantCulture));
     }
 
     /// <inheritdoc />
@@ -62,6 +64,6 @@ public sealed class NullableTimeOnlyJsonConverter : JsonConverter<TimeOnly?>
             ?? throw new JsonSerializationException("Expected a time string but got null.");
 
         return TimeOnly.ParseExact(raw, Format,
-            System.Globalization.CultureInfo.InvariantCulture);
+            CultureInfo.InvariantCulture);
     }
 }

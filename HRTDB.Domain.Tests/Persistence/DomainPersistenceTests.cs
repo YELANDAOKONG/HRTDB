@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 
@@ -28,6 +29,16 @@ public sealed class DomainPersistenceTests
     }
 
     [Fact]
+    public void Model_TemporalColumns_DoNotStoreTimeZones()
+    {
+        using var db = CreateContext();
+
+        Assert.DoesNotContain(db.Model.GetEntityTypes().SelectMany(type => type.GetProperties()),
+            property => property.Name is "TimeZoneId" or "LocalTime");
+        Assert.NotNull(db.Model.FindEntityType(typeof(PlanDose))!.FindProperty(nameof(PlanDose.UtcTime)));
+    }
+
+    [Fact]
     public async Task SaveChangesAsync_DomainRecords_RoundTripWithTheirRelationships()
     {
         await using var db = CreateContext();
@@ -35,6 +46,7 @@ public sealed class DomainPersistenceTests
         await db.Database.EnsureCreatedAsync();
 
         var now = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
+        var offsetTime = now.ToOffset(TimeSpan.FromHours(-5));
         var date = DateOnly.FromDateTime(now.UtcDateTime);
         Assert.Empty(await db.Medications.ToListAsync());
         var profile = new Profile { DisplayName = "Sample profile", DateOfBirth = new DateOnly(1990, 1, 1) };
@@ -47,26 +59,29 @@ public sealed class DomainPersistenceTests
         var journal = new JournalRecord { ProfileId = profile.Id, Date = date, MoodScore = 0.5 };
         var marker = new LabMarker { ProfileId = profile.Id, Code = "TEST", DisplayName = "Sample marker", DefaultUnit = LabUnit.PgPerMl };
         var item = new LabItem { MarkerId = marker.Id, Value = 40, Unit = LabUnit.PgPerMl, CalibrationReview = CalibrationReview.Reviewed };
-        var report = new LabReport { ProfileId = profile.Id, CollectionDate = date, Items = [item] };
+        var report = new LabReport { ProfileId = profile.Id, CollectionDate = date, ReportDate = date, Items = [item] };
         var plan = new MedicationPlan
         {
             ProfileId = profile.Id, Name = "Sample plan", StartsOn = date,
-            Doses = [new PlanDose { MedicationId = product.Id, LocalTime = new TimeOnly(8, 0), Quantity = 1, Unit = MedicationDoseUnit.Tablet }],
+            Doses = [new PlanDose { MedicationId = product.Id, UtcTime = new TimeOnly(8, 0), Quantity = 1, Unit = MedicationDoseUnit.Tablet }],
         };
         var scheduledDose = Assert.Single(plan.OccurrencesOn(date));
-        var plannedLog = new MedicationLog { ProfileId = profile.Id, Date = date, Status = MedicationStatus.Skipped };
+        var plannedLog = new MedicationLog { ProfileId = profile.Id, Date = date, Status = MedicationStatus.Deferred };
         plannedLog.LinkSchedule(scheduledDose);
+        var deferredUntil = scheduledDose.ScheduledAt.AddHours(1).AddTicks(1);
+        plannedLog.DeferredUntil = deferredUntil.ToOffset(offsetTime.Offset);
         var lot = new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id, BatchNumber = "Sample lot", Unit = MedicationDoseUnit.Tablet };
-        lot.Record(new StockEntry(Guid.NewGuid(), now, StockAction.Receipt, 10));
+        lot.Record(new StockEntry(Guid.NewGuid(), offsetTime, StockAction.Receipt, 10));
         var medical = new MedicalEvent { ProfileId = profile.Id, Title = "Sample event", Date = date };
         var symptom = new SymptomDefinition { ProfileId = profile.Id, Name = "Sample symptom" };
-        var symptomRecord = new SymptomRecord { ProfileId = profile.Id, SymptomDefinitionId = symptom.Id, JournalRecordId = journal.Id, StartedAt = now };
+        var symptomRecord = new SymptomRecord { ProfileId = profile.Id, SymptomDefinitionId = symptom.Id, JournalRecordId = journal.Id, StartedAt = offsetTime };
         var file = new Attachment { MedicalEventId = medical.Id, FileName = "sample.bin", Content = [1] };
         var model = new PersonalPkModel
         {
             ProfileId = profile.Id, ModelName = "Sample model", ModelVersion = "1", MedicationId = product.Id, MarkerId = marker.Id,
+            FittedAt = offsetTime, FitMethod = "Sample method",
             Parameters = [new PkParameter { Name = "rate", Value = 1, Unit = "1/h" }],
-            Observations = [new PkObservation { LabItemId = item.Id, CollectedAt = now, Observed = 40, Predicted = 35, Unit = "pg/mL" }],
+            Observations = [new PkObservation { LabItemId = item.Id, CollectedAt = offsetTime, Observed = 40, Predicted = 35, Unit = "pg/mL" }],
         };
 
         db.AddRange(product, profile, body, general, journal, marker, report, plan, lot, medical, symptom, symptomRecord, file, model);
@@ -84,25 +99,43 @@ public sealed class DomainPersistenceTests
         Assert.Equal(journal.MoodScore, (await db.JournalRecords.SingleAsync()).MoodScore);
         Assert.Equal(marker.Id, (await db.LabMarkers.SingleAsync(row => row.Code == marker.Code)).Id);
         Assert.True(await db.LabMarkers.AnyAsync(row => row.IsBuiltIn && row.Code == "E2"));
-        var storedItem = Assert.Single((await db.LabReports.Include(row => row.Items).SingleAsync()).Items);
+        var storedReport = await db.LabReports.Include(row => row.Items).SingleAsync();
+        Assert.Equal(date, storedReport.CollectionDate);
+        Assert.Equal(date, storedReport.ReportDate);
+        Assert.Null(storedReport.CollectionTime);
+        Assert.Null(storedReport.ReportTime);
+        var storedItem = Assert.Single(storedReport.Items);
         Assert.Equal(report.Id, storedItem.ReportId);
         Assert.Equal(marker.Id, storedItem.MarkerId);
         Assert.NotNull(storedItem.ReviewedAt);
         Assert.Equal(product.Id, Assert.Single((await db.MedicationPlans.SingleAsync()).OccurrencesOn(date)).MedicationId);
-        var storedLog = (await db.MedicationLogs.SingleAsync()).ToDomain();
+        var storedLog = (await db.MedicationLogs
+            .Where(row => row.DeferredUntil > deferredUntil.AddTicks(-1))
+            .OrderBy(row => row.DeferredUntil)
+            .SingleAsync()).ToDomain();
         Assert.Equal(profile.Id, storedLog.ProfileId);
         Assert.Equal(profile.Id, scheduledDose.ProfileId);
         Assert.Equal(scheduledDose.PlanDoseId, storedLog.PlanDoseId);
         Assert.Equal(scheduledDose.ScheduledAt, storedLog.ScheduledAt);
+        Assert.Equal(deferredUntil, storedLog.DeferredUntil);
+        Assert.Equal(TimeSpan.Zero, storedLog.DeferredUntil!.Value.Offset);
+        Assert.Null(storedLog.Time);
         Assert.Equal(scheduledDose.Quantity, storedLog.ScheduledDose);
-        Assert.Equal(10m, (await db.InventoryLots.SingleAsync()).Remaining);
+        var storedLot = await db.InventoryLots.SingleAsync();
+        Assert.Equal(10m, storedLot.Remaining);
+        Assert.True(Assert.Single(storedLot.Entries).RecordedAt.EqualsExact(now));
         Assert.Equal(medical.Title, (await db.MedicalEvents.SingleAsync()).Title);
         Assert.Equal(symptom.Name, (await db.SymptomDefinitions.SingleAsync()).Name);
-        Assert.Equal(journal.Id, (await db.SymptomRecords.SingleAsync()).JournalRecordId);
+        var storedSymptom = await db.SymptomRecords.SingleAsync();
+        Assert.Equal(journal.Id, storedSymptom.JournalRecordId);
+        Assert.True(storedSymptom.StartedAt.EqualsExact(now));
         Assert.Equal(file.Content, (await db.Attachments.SingleAsync()).Content);
         var storedModel = await db.PersonalPkModels.SingleAsync();
         Assert.Equal(model.Id, Assert.Single(storedModel.Parameters).ModelId);
-        Assert.Equal(item.Id, Assert.Single(storedModel.Observations).LabItemId);
+        Assert.Equal(TimeSpan.Zero, storedModel.FittedAt!.Value.Offset);
+        var storedObservation = Assert.Single(storedModel.Observations);
+        Assert.Equal(item.Id, storedObservation.LabItemId);
+        Assert.True(storedObservation.CollectedAt.EqualsExact(now));
     }
 
     [Fact]
@@ -116,7 +149,7 @@ public sealed class DomainPersistenceTests
         var log = new MedicationLog
         {
             ProfileId = profile.Id, MedicationId = product.Id, Date = new DateOnly(2026, 12, 24),
-            Time = new TimeOnly(8, 0), TimeZoneId = "UTC", SourceApp = "Test", ExternalId = "Sample log",
+            Time = new TimeOnly(8, 0), SourceApp = "Test", ExternalId = "Sample log",
             Dose = 1m, DoseUnit = MedicationDoseUnit.Mg, Notes = "Original event",
         };
         log.CaptureDose(product);
@@ -173,6 +206,22 @@ public sealed class DomainPersistenceTests
         var duplicate = new MedicationLog(removal) { Id = Guid.NewGuid() };
         db.MedicationLogs.Add(MedicationLogEntity.FromDomain(duplicate));
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_LabReportTimeWithoutADate_IsRejected()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        db.AddRange(profile, new LabReport
+        {
+            ProfileId = profile.Id, CollectionDate = new DateOnly(2026, 12, 24), ReportTime = new TimeOnly(8, 0),
+        });
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Contains("CK_ReportTime", Assert.IsType<SqliteException>(error.InnerException).Message);
     }
 
     private static HrtDbContext CreateContext() => new(new DbContextOptionsBuilder<HrtDbContext>()

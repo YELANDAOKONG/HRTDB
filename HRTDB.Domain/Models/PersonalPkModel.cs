@@ -13,7 +13,11 @@ public sealed class PersonalPkModel : TrackedRecord
     public RouteOfAdministration Route { get; set; }
     public Guid MarkerId { get; set; }
     public string? FitMethod { get; set; }
-    public DateTimeOffset? FittedAt { get; set; }
+    public DateTimeOffset? FittedAt
+    {
+        get;
+        set => field = value?.ToUniversalTime();
+    }
     public string? Notes { get; set; }
     public List<PkParameter> Parameters { get; set; } = [];
     public List<PkObservation> Observations { get; set; } = [];
@@ -32,7 +36,11 @@ public sealed class PkObservation : TrackedRecord
 {
     public Guid ModelId { get; set; }
     public Guid LabItemId { get; set; }
-    public DateTimeOffset CollectedAt { get; set; }
+    public DateTimeOffset CollectedAt
+    {
+        get;
+        set => field = value.ToUniversalTime();
+    }
     public decimal Observed { get; set; }
     public decimal Predicted { get; set; }
     public string Unit { get; set; } = string.Empty;

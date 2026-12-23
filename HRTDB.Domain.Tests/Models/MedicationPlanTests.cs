@@ -5,7 +5,6 @@ namespace HRTDB.Domain.Tests.Models;
 
 public sealed class MedicationPlanTests
 {
-    private const string NewYorkTimeZone = "America/New_York";
     private static readonly DateOnly _startsOn = new(2025, 1, 6);
 
     [Theory]
@@ -30,7 +29,7 @@ public sealed class MedicationPlanTests
     }
 
     [Fact]
-    public void OccurrencesOn_ActiveDoses_SortsByLocalTimeAndOmitsArchivedDoses()
+    public void OccurrencesOn_ActiveDoses_SortsByUtcTimeAndOmitsArchivedDoses()
     {
         var morning = DoseAt(8);
         var evening = DoseAt(20);
@@ -101,37 +100,41 @@ public sealed class MedicationPlanTests
     }
 
     [Fact]
-    public void OccurrencesOn_EveningInNegativeOffsetZone_UsesNextUtcCalendarDay()
+    public void OccurrencesOn_AroundMidnight_UsesTheRequestedUtcCalendarDay()
     {
-        var plan = new MedicationPlan { StartsOn = _startsOn, TimeZoneId = NewYorkTimeZone, Doses = [DoseAt(23)] };
+        var dose = DoseAt(23);
+        dose.UtcTime = TimeOnly.MaxValue;
+        var midnight = DoseAt(0);
+        midnight.Weekdays = [DayOfWeek.Tuesday];
+        var plan = new MedicationPlan { StartsOn = _startsOn, Doses = [dose, midnight] };
 
-        var scheduled = Assert.Single(plan.OccurrencesOn(_startsOn));
+        var monday = Assert.Single(plan.OccurrencesOn(_startsOn));
+        var tuesday = plan.OccurrencesOn(_startsOn.AddDays(1)).First();
 
-        Assert.Equal(UtcAt(_startsOn.AddDays(1), 4), scheduled.ScheduledAt);
-        Assert.Equal(TimeSpan.Zero, scheduled.ScheduledAt.Offset);
+        Assert.True(monday.ScheduledAt.EqualsExact(new DateTimeOffset(_startsOn, TimeOnly.MaxValue, TimeSpan.Zero)));
+        Assert.True(tuesday.ScheduledAt.EqualsExact(UtcAt(_startsOn.AddDays(1), 0)));
     }
 
     [Theory]
-    [InlineData(3, 9, 2, 30, 7)] // Spring gap: 02:30 becomes 03:00 EDT.
-    [InlineData(11, 2, 1, 0, 6)] // Autumn overlap: 01:00 uses EST.
-    public void OccurrencesOn_ClockTransition_UsesFirstValidMinuteOrStandardOffset(
-        int month, int dayOfMonth, int localHour, int localMinute, int expectedUtcHour)
+    [InlineData(3, 9, 2, 30)]
+    [InlineData(11, 2, 1, 0)]
+    public void OccurrencesOn_LocalClockTransitionDates_DoesNotShiftUtcTime(
+        int month, int dayOfMonth, int hour, int minute)
     {
         var day = new DateOnly(2025, month, dayOfMonth);
-        var dose = DoseAt(localHour);
-        dose.LocalTime = new TimeOnly(localHour, localMinute);
-        var plan = new MedicationPlan { StartsOn = day, TimeZoneId = NewYorkTimeZone, Doses = [dose] };
+        var dose = DoseAt(hour);
+        dose.UtcTime = new TimeOnly(hour, minute);
+        var plan = new MedicationPlan { StartsOn = day, Doses = [dose] };
 
         var scheduled = Assert.Single(plan.OccurrencesOn(day));
 
-        Assert.Equal(UtcAt(day, expectedUtcHour), scheduled.ScheduledAt);
-        Assert.Equal(TimeSpan.Zero, scheduled.ScheduledAt.Offset);
+        Assert.True(scheduled.ScheduledAt.EqualsExact(new DateTimeOffset(day, dose.UtcTime, TimeSpan.Zero)));
     }
 
     private static PlanDose DoseAt(int hour) => new()
     {
         MedicationId = Guid.NewGuid(),
-        LocalTime = new TimeOnly(hour, 0),
+        UtcTime = new TimeOnly(hour, 0),
         Route = RouteOfAdministration.Oral,
         Quantity = 2.5m,
         Unit = MedicationDoseUnit.Tablet,

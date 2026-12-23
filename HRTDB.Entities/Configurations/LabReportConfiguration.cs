@@ -9,7 +9,8 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
 {
     public void Configure(EntityTypeBuilder<LabReport> builder)
     {
-        builder.ToTable("LabReports");
+        builder.ToTable("LabReports", table => table.HasCheckConstraint("CK_ReportTime",
+            "ReportTime IS NULL OR ReportDate IS NOT NULL"));
         builder.HasKey(r => r.Id);
         builder.HasProfile();
 

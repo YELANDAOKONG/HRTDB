@@ -216,7 +216,6 @@ public sealed class HrtDbContext : DbContext
             {
                 case MedicationPlan plan:
                     Require(plan.Name);
-                    TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId);
                     if (plan.StartsOn == default || plan.EndsOn < plan.StartsOn)
                         throw new ArgumentException("Invalid plan dates.");
                     break;
@@ -225,11 +224,8 @@ public sealed class HrtDbContext : DbContext
                         dose.Weekdays.Any(d => !Enum.IsDefined(d)))
                         throw new ArgumentException("Invalid plan dose or recurrence.");
                     break;
-                case MedicationLog log when log.PlanDoseId.HasValue:
-                    if (!log.ScheduledAt.HasValue || !log.ScheduledDose.HasValue)
-                        throw new ArgumentException("A linked dose requires its scheduled time and quantity.");
-                    log.ScheduledAt = log.ScheduledAt.Value.ToUniversalTime();
-                    break;
+                case MedicationLog { PlanDoseId: not null } log when log.ScheduledAt is null || log.ScheduledDose is null:
+                    throw new ArgumentException("A linked dose requires its scheduled time and quantity.", nameof(log));
                 case InventoryLot lot:
                     Require(lot.BatchNumber);
                     if (lot.LowStockThreshold < 0 || lot.OpenedOn > lot.ExpiresOn ||
@@ -340,6 +336,12 @@ public sealed class HrtDbContext : DbContext
     }
 
     // ── Configuration ─────────────────────────────────────────────────────────
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // SQLite can compare and sort integer instants without storing an offset.
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcTicksConverter>();
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

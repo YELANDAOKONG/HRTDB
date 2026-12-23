@@ -32,7 +32,11 @@ public class LabItem : TrackedRecord
     public decimal? DetectionLimit { get; set; }
     public decimal? QuantificationLimit { get; set; }
     public CalibrationReview CalibrationReview { get; set; }
-    public DateTimeOffset? ReviewedAt { get; set; }
+    public DateTimeOffset? ReviewedAt
+    {
+        get;
+        set => field = value?.ToUniversalTime();
+    }
     public string? ReviewNotes { get; set; }
 
     // ── Reference range ───────────────────────────────────────────────────────

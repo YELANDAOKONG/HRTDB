@@ -7,6 +7,7 @@
 - Runtime and exception text is plain English and contains no emoji.
 - Output text sent to external systems, protocols, or persisted files uses explicit LF (`\n`) separators, never `Environment.NewLine` or `StringBuilder.AppendLine`, so it stays identical on every platform.
 - All JSON, YAML, or TOML serialization must use PascalCase, never camelCase.
+- Health data models use UTC for known instants and recurring dose times. Convert offset-bearing inputs without changing the instant, do not store a time zone, and never turn a date-only value into a midnight timestamp.
 - Keep workspace content scans cancellable during directory traversal and line reads. A shortened page keeps complete entries and includes the continuation offset within the output budget.
 - Host logs and diagnostics follow strict redaction rules: no credentials, no raw API keys, no secret request body content, and no secret file contents.
 - Report low-level hook or transport failures by module/component, stage, and exception type. Keep potentially sensitive exception messages and request/response data out of diagnostics. Preserve lazy response body reads and dispose the transport body and all applied wrappers when the response closes.

@@ -8,11 +8,13 @@ public class LabReport : TrackedRecord
 {
     public Guid ProfileId { get; init; }
 
-    /// <summary>UTC sample collection date. Times are UTC when known.</summary>
+    /// <summary>Sample collection date; use the UTC date when the time is known.</summary>
     public DateOnly CollectionDate { get; set; }
+    /// <summary>UTC sample collection time, or null when only the date is known.</summary>
     public TimeOnly? CollectionTime { get; set; }
-    public string? TimeZoneId { get; set; }
+    /// <summary>Report issue date; use the UTC date when the time is known.</summary>
     public DateOnly? ReportDate { get; set; }
+    /// <summary>UTC report issue time, or null when no time was recorded.</summary>
     public TimeOnly? ReportTime { get; set; }
     public string? Specimen { get; set; }
     public string? SourceApp { get; set; }
