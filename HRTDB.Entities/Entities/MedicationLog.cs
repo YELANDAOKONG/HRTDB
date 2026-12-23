@@ -13,7 +13,7 @@ public class MedicationLog : DomainMedicationLog
 
     private MedicationLog(DomainMedicationLog source) : base(source)
     {
-        StartType = GetStartType(EventType);
+        StartType = GetStartType(base.EventType);
         UpdateDeviceMedicationId();
     }
 
@@ -95,9 +95,9 @@ public class MedicationLog : DomainMedicationLog
         }
     }
 
-    private void UpdateDeviceMedicationId() => DeviceMedicationId = EventType == MedicationEventType.Administration
+    private void UpdateDeviceMedicationId() => DeviceMedicationId = base.EventType == MedicationEventType.Administration
         ? Guid.Empty
-        : MedicationId.GetValueOrDefault();
+        : base.MedicationId.GetValueOrDefault();
 
     private static MedicationEventType? GetStartType(MedicationEventType eventType) => eventType switch
     {

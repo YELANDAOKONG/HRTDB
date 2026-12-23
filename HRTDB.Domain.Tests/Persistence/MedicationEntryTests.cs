@@ -129,6 +129,29 @@ public sealed class MedicationEntryTests
     }
 
     [Fact]
+    public async Task SaveChangesAsync_PatchWithMedicationNavigation_PersistsProductLink()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample patch" };
+        var patch = new MedicationLogEntity
+        {
+            ProfileId = profile.Id, Medication = product, Date = _date, Route = RouteOfAdministration.TransdermalPatch,
+            EventType = MedicationEventType.PatchApplied, Dose = 1, DoseUnit = MedicationDoseUnit.Patch,
+        };
+
+        db.AddRange(profile, patch);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var stored = await db.MedicationLogs.Include(log => log.Medication).SingleAsync();
+        Assert.Equal(product.Id, stored.MedicationId);
+        Assert.Equal(product.Id, Assert.IsType<Medication>(stored.Medication).Id);
+    }
+
+    [Fact]
     public async Task SaveChangesAsync_PatchRemovalWithDifferentProduct_FailsDespiteMatchingOwner()
     {
         await using var db = CreateContext();

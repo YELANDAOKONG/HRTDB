@@ -74,6 +74,9 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
             json => JsonConvert.DeserializeObject<Domain.Models.DoseSnapshot>(json, HrtDbJsonSettings.Default));
         builder.Property(l => l.EventType).HasConversion<string>();
 
+        // Relationship fixup must use the setter to keep the device key in sync.
+        builder.Property(l => l.MedicationId).UsePropertyAccessMode(PropertyAccessMode.PreferFieldDuringConstruction);
+
         // The device key keeps paired events on the same product without requiring a product on ordinary logs.
         builder.Property(l => l.DeviceMedicationId).ValueGeneratedNever();
         builder.Property(l => l.StartType).HasConversion<string>();

@@ -14,6 +14,7 @@ namespace HRTDB.Domain.Models;
 /// </remarks>
 public class MedicationLog : TrackedRecord
 {
+    private Guid? _medicationId;
     private MedicationEventType _eventType;
 
     public MedicationLog() { }
@@ -28,7 +29,7 @@ public class MedicationLog : TrackedRecord
         UpdatedAt = source.UpdatedAt;
         ArchivedAt = source.ArchivedAt;
         ProfileId = source.ProfileId;
-        MedicationId = source.MedicationId;
+        _medicationId = source.MedicationId;
         Date = source.Date;
         Time = source.Time;
         IsTimestampEstimated = source.IsTimestampEstimated;
@@ -62,7 +63,11 @@ public class MedicationLog : TrackedRecord
     /// <summary>
     /// Reference to the <see cref="Medication"/> that was administered, or null for direct entry.
     /// </summary>
-    public virtual Guid? MedicationId { get; set; }
+    public virtual Guid? MedicationId
+    {
+        get => _medicationId;
+        set => _medicationId = value;
+    }
 
     // ── Timestamp ────────────────────────────────────────────────────────────
 

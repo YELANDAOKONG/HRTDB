@@ -7,6 +7,17 @@ namespace HRTDB.Domain.Tests.Models;
 public sealed class MedicationLogTests
 {
     [Fact]
+    public void CopyConstructor_DerivedLog_CopiesValuesWithoutCallingOverriddenSetters()
+    {
+        var source = new MedicationLog { MedicationId = Guid.NewGuid(), EventType = MedicationEventType.PatchRemoved };
+
+        var copy = new LogWithGuardedSetters(source);
+
+        Assert.Equal(source.MedicationId, copy.MedicationId);
+        Assert.Equal(source.EventType, copy.EventType);
+    }
+
+    [Fact]
     public void CaptureDose_CorrectedQuantityAfterCatalogEdit_UsesOriginalFormulationAndConversion()
     {
         var formulation = new CompoundInfo
@@ -174,5 +185,20 @@ public sealed class MedicationLogTests
         Assert.Throws<ArgumentException>(nameof(scheduled), () => log.LinkSchedule(scheduled));
         Assert.Equal(medicationId, log.MedicationId);
         Assert.Null(log.PlanDoseId);
+    }
+
+    private sealed class LogWithGuardedSetters(MedicationLog source) : MedicationLog(source)
+    {
+        public override Guid? MedicationId
+        {
+            get => base.MedicationId;
+            set => throw new InvalidOperationException("The copy constructor must not invoke this setter.");
+        }
+
+        public override MedicationEventType EventType
+        {
+            get => base.EventType;
+            set => throw new InvalidOperationException("The copy constructor must not invoke this setter.");
+        }
     }
 }
