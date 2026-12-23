@@ -2,7 +2,7 @@ using HRTDB.Domain.Models;
 
 namespace HRTDB.Domain.Tests.Models;
 
-public sealed class PersonalPkModelTests
+public sealed class PkObservationTests
 {
     public static TheoryData<decimal, decimal, decimal> Observations => new()
     {
