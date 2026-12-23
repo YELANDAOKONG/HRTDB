@@ -1,0 +1,91 @@
+using HRTDB.Domain.Enums;
+using HRTDB.Domain.Models;
+using HRTDB.Estimation.Calibration;
+using HRTDB.Estimation.Diagnostics;
+using HRTDB.Estimation.Modeling;
+using HRTDB.Estimation.Parameters;
+
+namespace HRTDB.Estimation.Core;
+
+// Source: Kira src/pk/index.ts (model choice independent of calibration and evaluation times).
+public static class HormoneEstimator
+{
+    /// <summary>Estimate exogenous hormone from a single profile's snapshots. No state is written back.</summary>
+    public static EstimationResult Run(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs,
+        IEnumerable<LabReport>? labReports = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(medicationLogs);
+        if (request.ProfileId == Guid.Empty || request.AsOf == default ||
+            !Enum.IsDefined(request.Hormone) || !Enum.IsDefined(request.Model) || !Enum.IsDefined(request.Calibration) ||
+            !double.IsFinite(request.BodyWeightKg) || request.BodyWeightKg < 1 ||
+            (request.Baseline is { } baseline && (!double.IsFinite(baseline) || baseline < 0)))
+        {
+            throw new ArgumentException("Provide a valid profile, cutoff, model, calibration, weight and optional baseline.", nameof(request));
+        }
+
+        if (request.Calibration != CalibrationMethod.None &&
+            (request.LabMarkerId is null || request.LabMarkerId == Guid.Empty || request.Baseline is null))
+        {
+            throw new ArgumentException("Calibration requires a total hormone marker and an explicit baseline.", nameof(request));
+        }
+
+        if (request.CalibrationOptions is null || !request.CalibrationOptions.IsValid())
+        {
+            throw new ArgumentException("Calibration options contain invalid bounds or evidence limits.", nameof(request));
+        }
+
+        var parameterSet = ParameterCatalog.Find(request.ParameterSetId, request.ParameterSetVersion)
+            ?? throw new ArgumentException("Provide a registered parameter set ID and version.", nameof(request));
+        var adjustments = ValidateAdjustments(request, parameterSet);
+        request = request with { AsOf = request.AsOf.ToUniversalTime() };
+        var history = new DoseHistory(request, medicationLogs, parameterSet, adjustments);
+        var unit = request.Hormone == Hormone.Estradiol ? LabUnit.PgPerMl : LabUnit.NgPerDl;
+        var labs = LabEvidence.Collect(request, history, labReports ?? [], unit);
+        var fit = CalibrationSolver.Fit(request, history, labs);
+        var results = labs.ToBuilder();
+        for (var i = 0; i < results.Count; i++)
+        {
+            var lab = results[i];
+            if (lab.Disposition == LabDisposition.Used)
+            {
+                var predicted = request.Baseline + fit.Amplitude * history.At(lab.CollectedAt!.Value, fit.DepotAbsorption);
+                results[i] = lab with { Predicted = predicted, Residual = lab.Observed - predicted };
+            }
+        }
+
+        return new(request, unit, history, fit, results.ToImmutable(), parameterSet.Info);
+    }
+
+    private static Dictionary<(string Compound, RouteOfAdministration Route), RouteAdjustment> ValidateAdjustments(
+        EstimationRequest request, ParameterSet parameterSet)
+    {
+        if (request.RouteAdjustments.IsDefault)
+        {
+            throw new ArgumentException("Route adjustments must be an initialized collection.", nameof(request));
+        }
+
+        var adjustments = new Dictionary<(string, RouteOfAdministration), RouteAdjustment>();
+        foreach (var adjustment in request.RouteAdjustments)
+        {
+            if (adjustment is null || ParameterCatalog.CanonicalCompoundCode(adjustment.CompoundCode) is not { Length: > 0 } compound)
+            {
+                throw new ArgumentException("Each route adjustment requires a compound code.", nameof(request));
+            }
+
+            var parameters = parameterSet.EntriesFor(request.Model).Where(entry => entry.Hormone == request.Hormone &&
+                entry.CompoundCode == compound && entry.Route == adjustment.Route);
+            if (!parameters.Any() || parameters.Any(entry => !adjustment.IsValidFor(entry, request.Model)))
+            {
+                throw new ArgumentException("Route adjustments require valid values and a source for a supported compound and route.", nameof(request));
+            }
+
+            if (!adjustments.TryAdd((compound, adjustment.Route), adjustment))
+            {
+                throw new ArgumentException("Provide at most one adjustment per compound and route.", nameof(request));
+            }
+        }
+
+        return adjustments;
+    }
+}

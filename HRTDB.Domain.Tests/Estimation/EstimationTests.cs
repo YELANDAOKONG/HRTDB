@@ -2,7 +2,10 @@ using HRTDB.Catalog;
 using HRTDB.Domain.Enums;
 using HRTDB.Domain.Models;
 using HRTDB.Domain.UnitConversion;
-using HRTDB.Estimation;
+using HRTDB.Estimation.Calibration;
+using HRTDB.Estimation.Core;
+using HRTDB.Estimation.Diagnostics;
+using HRTDB.Estimation.Parameters;
 
 using static HRTDB.Domain.Enums.RouteOfAdministration;
 

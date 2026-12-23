@@ -1,0 +1,120 @@
+using System.Collections.Immutable;
+
+using HRTDB.Domain.Enums;
+using HRTDB.Estimation.Core;
+
+using static HRTDB.Domain.Enums.RouteOfAdministration;
+using static HRTDB.Estimation.Parameters.ParameterCatalog;
+
+namespace HRTDB.Estimation.Parameters;
+
+// Sources: Recorder PKSharedCatalog.json/PKcore.swift; Transmtf pk.ts; Kira src/pk/vendor/pk.ts;
+// Oyama src/domain/constants.ts and route modules; Featherline PkSimulation.kt. See REFERENCES.md for revisions and limits.
+internal static class ReferenceParameterSets
+{
+    private const string InitialVersion = "1.0.0";
+    private const string Transmtf = "Transmtf: pk.ts";
+    private const string Kira = "Kira: src/pk/vendor/pk.ts";
+    private const string Oyama = "Oyama: src/domain/constants.ts and route modules";
+    private const string Featherline = "Featherline: PkSimulation.kt, PkCatalog";
+
+    internal static ImmutableArray<ParameterSet> Create(ImmutableArray<RouteParameters> recorderEntries, SublingualTiers standardTiers) =>
+    [
+        new(new("Recorder", InitialVersion, "HRT-Recorder", "HRT-Recorder 6136f48",
+                "E2 and T population PK; labeled patches, TLANDO and AndroGel 1.62%. No SC depot or layered gel."),
+            [.. recorderEntries.Select(entry => entry is { CompoundCode: "EC", Route: IntramuscularInjection }
+                ? entry with { RequiresOilVehicle = true } : entry)], standardTiers),
+        new(new("Transmtf", InitialVersion, "Transmtf HRT Tracker", "Transmtf 8c9abdd",
+                "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T."),
+            [.. EstradiolDepots(Transmtf, eb: .1092, ev: .0623, ec: .1173, en: .12),
+                EstradiolRoute(Transmtf, "E2", Oral, .32, .03), EstradiolRoute(Transmtf, "EV", Oral, .05, .03),
+                EstradiolRoute(Transmtf, "E2", TransdermalPatch, 0, 1),
+                SublingualRoute(Transmtf, "E2", .11, .32),
+                SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
+            standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
+        new(new("Kira", InitialVersion, "Kira HRT Tracker", "Kira d9967b0",
+                "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T or low-weight volume correction."),
+            [.. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
+                EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
+                EstradiolRoute(Kira, "E2", TransdermalPatch, 0, 1),
+                SublingualRoute(Kira, "E2", .06, .045, fastElimination: 1.2, recycling: .004),
+                SublingualRoute(Kira, "EV", .06, .045, fastElimination: 1.2, recycling: .004)],
+            new(.0075, .03, .06, .1125), LayeredGelRoute(Kira), NamedGels(Kira)),
+        new(new("Oyama", InitialVersion, "Oyama's HRT Tracker", "Oyama e019def",
+                "E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
+            OyamaEntries(), standardTiers),
+        new(new("Featherline", InitialVersion, "Featherline", "Featherline 41490a5",
+                "Active E2 runtime priors only. Fixed default sublingual fraction, labeled patches and first-order gel."),
+            [.. EstradiolDepots(Featherline, eb: .078, ev: .078, ec: .078, en: .078),
+                EstradiolRoute(Featherline, "E2", Oral, .045, .03), EstradiolRoute(Featherline, "EV", Oral, .045, .03),
+                EstradiolRoute(Featherline, "E2", TransdermalPatch, 0, 1),
+                EstradiolRoute(Featherline, "E2", TransdermalGel, .04, .06),
+                SublingualRoute(Featherline, "E2", .08, .045, fastElimination: 1.2, recycling: .004),
+                SublingualRoute(Featherline, "EV", .08, .045, fastElimination: 1.2, recycling: .004)]),
+    ];
+
+    private static ImmutableArray<RouteParameters> EstradiolDepots(string source, double eb, double ev,
+        double ec, double en) =>
+    [
+        Injection("EB", Hormone.Estradiol, .9, .144, .114, .09, .041, eb, source),
+        Injection("EV", Hormone.Estradiol, .4, .0216, .0138, .07, .041, ev, source),
+        Injection("EC", Hormone.Estradiol, .229164549, .005035046, .004510574, .045, .041, ec, source)
+            with { RequiresOilVehicle = true },
+        Injection("EN", Hormone.Estradiol, .05, .001, .005, .015, .041, en, source),
+        Injection("EU", Hormone.Estradiol, 0, .00082, .00082, 2, .41, .542, source),
+    ];
+
+    private static ImmutableArray<RouteParameters> OyamaEntries()
+    {
+        const double tDepotElimination = .035;
+        var tuRelease = Math.Log(2) / (50 * 24);
+        var estroneTransit = Math.Log(2) / 14.36;
+        var e2Depot = EstradiolDepots(Oyama, eb: .1092, ev: .0623, ec: .1173, en: .12);
+        var tc = Injection("TC", Hormone.Testosterone, .35, .025, .005, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
+        var te = Injection("TE", Hormone.Testosterone, .4, .035, .008, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
+        return
+        [
+            .. e2Depot.Where(entry => entry.CompoundCode != "EU"),
+            Injection("EU", Hormone.Estradiol, .08, .006, .0022, .012, .041, .04, Oyama),
+            tc, te, Injection("TU", Hormone.Testosterone, 0, tuRelease, tuRelease, .036, tDepotElimination, .043, Oyama, litersPerKg: 1),
+            OyamaSubcutaneous(tc), OyamaSubcutaneous(te),
+            EstradiolRoute(Oyama, "E2", Oral, .32, .03) with { HydrolysisRate = estroneTransit },
+            EstradiolRoute(Oyama, "EV", Oral, .05, .03),
+            EstradiolRoute(Oyama, "E2", TransdermalGel, .0193, .05),
+            EstradiolRoute(Oyama, "E2", TransdermalPatch, 0, 1),
+            SublingualRoute(Oyama, "E2", .11, .32, fastElimination: 1.2) with { SlowTransitRate = estroneTransit },
+            SublingualRoute(Oyama, "EV", .11, .05, hydrolysis: .07),
+            Route("T", Hormone.Testosterone, TransdermalGel, .05, .5, .1, source: Oyama, litersPerKg: 1)
+                with { BrandName = "AndroGel", StrengthMg = 10m, StrengthUnit = MedicationDoseUnit.Gram },
+            Route("T", Hormone.Testosterone, TransdermalPatch, 0, .5, 1, source: Oyama, litersPerKg: 1)
+                with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 },
+        ];
+    }
+
+    private static RouteParameters OyamaSubcutaneous(RouteParameters intramuscular) => intramuscular with
+    {
+        Route = SubcutaneousInjection,
+        FastRate = intramuscular.FastRate * .5,
+        SlowRate = intramuscular.SlowRate * .5,
+        Source = "Oyama: src/domain/constants.ts and transmasc/t-sc.ts",
+    };
+
+    private static RouteParameters EstradiolRoute(string source, string code, RouteOfAdministration route,
+        double absorption, double exposure) => Route(code, Hormone.Estradiol, route, absorption, .41, exposure, source: source);
+
+    private static RouteParameters SublingualRoute(string source, string code, double theta, double swallowedRate,
+        double hydrolysis = 0, double? fastElimination = null, double recycling = 0) =>
+        new(code, Hormone.Estradiol, Sublingual, theta, 1.8, swallowedRate, hydrolysis, .41, 1, .03, 0, 2, source)
+        {
+            FastEliminationRate = fastElimination,
+            SwallowedRecyclingExposure = recycling,
+        };
+
+    private static ImmutableArray<LayeredGelParameters> NamedGels(string source) =>
+    [
+        new("Oestrogel", .6m, 750, 1.5, .140, 1.260, .022, source),
+        new("EstroGel", .6m, 750, 1.5, .140, 1.260, .022, source),
+        new("Estreva", 1m, 400, 1.5, .154, 1.246, .022, source),
+        new("Divigel", 1m, 200, 1, .168, 1.232, .024, source),
+    ];
+}
