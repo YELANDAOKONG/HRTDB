@@ -12,6 +12,8 @@ namespace HRTDB.Domain.Models;
 /// </remarks>
 public class BodyMeasurementRecord : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
+
     // ── Timestamp ────────────────────────────────────────────────────────────
 
     /// <summary>UTC calendar date of the measurement.</summary>

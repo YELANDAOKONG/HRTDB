@@ -27,6 +27,7 @@ public class MedicationLog : TrackedRecord
         CreatedAt = source.CreatedAt;
         UpdatedAt = source.UpdatedAt;
         ArchivedAt = source.ArchivedAt;
+        ProfileId = source.ProfileId;
         MedicationId = source.MedicationId;
         Date = source.Date;
         Time = source.Time;
@@ -56,6 +57,8 @@ public class MedicationLog : TrackedRecord
         Route = source.Route;
         Notes = source.Notes;
     }
+
+    public Guid ProfileId { get; init; }
 
     /// <summary>
     /// Reference to the <see cref="Medication"/> that was administered.
@@ -107,6 +110,11 @@ public class MedicationLog : TrackedRecord
     /// <summary>Copy a planned occurrence without assuming it was taken.</summary>
     public void LinkSchedule(ScheduledDose scheduled)
     {
+        if (ProfileId != scheduled.ProfileId)
+        {
+            throw new ArgumentException("Scheduled dose belongs to a different profile.", nameof(scheduled));
+        }
+
         if (MedicationId != Guid.Empty && MedicationId != scheduled.MedicationId)
             throw new ArgumentException("Scheduled medication mismatch.", nameof(scheduled));
         MedicationId = scheduled.MedicationId;
@@ -123,6 +131,11 @@ public class MedicationLog : TrackedRecord
     /// <summary>Capture the product once. Dose corrections reuse its original formulation.</summary>
     public void CaptureDose(Medication product)
     {
+        if (product.ProfileId != ProfileId)
+        {
+            throw new ArgumentException("Medication belongs to a different profile.", nameof(product));
+        }
+
         if (product.Id != MedicationId)
             throw new ArgumentException("Medication ID mismatch.", nameof(product));
         if (Status != MedicationStatus.Completed ||

@@ -55,6 +55,7 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 AND (SublingualDurationMinutes IS NULL OR (Route = 'Sublingual' AND CAST(SublingualDurationMinutes AS REAL) >= 0))
                 """);
         });
+        builder.HasProfile();
         builder.Property(l => l.Status).HasConversion<string>();
         builder.Property(l => l.ScheduledDoseUnit).HasConversion<string>();
         builder.Property(l => l.Snapshot).HasConversion(
@@ -66,11 +67,11 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
         builder.Property(l => l.StartType).HasConversion<string>();
         builder.HasOne(l => l.StartEvent)
                .WithOne(l => l.RemovalEvent)
-               .HasForeignKey<MedicationLog>("StartEventId", "MedicationId", "StartType")
-               .HasPrincipalKey<MedicationLog>(l => new { l.Id, l.MedicationId, l.EventType })
+               .HasForeignKey<MedicationLog>(l => new { l.StartEventId, l.ProfileId, l.MedicationId, l.StartType })
+               .HasPrincipalKey<MedicationLog>(l => new { l.Id, l.ProfileId, l.MedicationId, l.EventType })
                .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(l => l.StartEventId).IsUnique();
-        builder.HasIndex(l => new { l.SourceApp, l.ExternalId }).IsUnique();
+        builder.HasIndex(l => new { l.ProfileId, l.SourceApp, l.ExternalId }).IsUnique();
         builder.HasKey(l => l.Id);
 
         builder.Property(l => l.DoseUnit)
@@ -85,7 +86,7 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                .HasMaxLength(4096);
 
         // Index for time-series queries (most recent logs first).
-        builder.HasIndex(l => l.Date);
+        builder.HasIndex(l => new { l.ProfileId, l.Date });
         builder.HasIndex(l => l.MedicationId);
     }
 }

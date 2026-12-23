@@ -11,6 +11,7 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
     {
         builder.ToTable("LabReports");
         builder.HasKey(r => r.Id);
+        builder.HasProfile();
 
         builder.Property(r => r.Laboratory)
                .HasMaxLength(512);
@@ -18,12 +19,13 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
         builder.Property(r => r.Notes)
                .HasMaxLength(4096);
 
-        builder.HasIndex(r => new { r.CollectionDate, r.CollectionTime });
-        builder.HasIndex(r => new { r.SourceApp, r.ExternalId }).IsUnique();
+        builder.HasIndex(r => new { r.ProfileId, r.CollectionDate, r.CollectionTime });
+        builder.HasIndex(r => new { r.ProfileId, r.SourceApp, r.ExternalId }).IsUnique();
 
         builder.HasMany(r => r.Items)
                .WithOne()
-               .HasForeignKey(i => i.ReportId)
+               .HasForeignKey(nameof(LabItem.ReportId), ProfileOwnership.ProfileId)
+               .HasPrincipalKey(r => new { r.Id, r.ProfileId })
                .OnDelete(DeleteBehavior.Cascade);
     }
 }

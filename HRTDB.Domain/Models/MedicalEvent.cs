@@ -7,6 +7,7 @@ public enum MedicalEventType
 
 public sealed class MedicalEvent : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
     public MedicalEventType Type { get; set; }
     public string Title { get; set; } = string.Empty;
     public DateOnly Date { get; set; }

@@ -7,6 +7,9 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class LabMarker : TrackedRecord
 {
+    /// <summary>Null only for shared built-in markers.</summary>
+    public Guid? ProfileId { get; init; }
+
     /// <summary>
     /// Short code used to identify the marker.
     /// Examples: "E2", "T", "FSH", "LH", "PRL", "SHBG", "TSH", "HCT".

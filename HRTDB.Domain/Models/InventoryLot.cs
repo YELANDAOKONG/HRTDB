@@ -12,6 +12,7 @@ public sealed record StockEntry(Guid Id, DateTimeOffset RecordedAt, StockAction 
 
 public sealed class InventoryLot : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
     public Guid MedicationId { get; set; }
     public string BatchNumber { get; set; } = string.Empty;
     public DateOnly? ExpiresOn { get; set; }

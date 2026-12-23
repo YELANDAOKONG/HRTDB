@@ -14,36 +14,55 @@ internal static class TrackingConfiguration
     public static void ConfigureTracking(this ModelBuilder builder)
     {
         var plans = builder.Entity<MedicationPlan>();
-        plans.HasMany(p => p.Doses).WithOne().HasForeignKey(d => d.PlanId);
+        plans.HasProfile();
+        var doses = builder.Entity<PlanDose>();
+        doses.Property<Guid>(ProfileOwnership.ProfileId).ValueGeneratedNever();
+        plans.HasMany(p => p.Doses).WithOne().HasForeignKey(nameof(PlanDose.PlanId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(p => new { p.Id, p.ProfileId });
         plans.Navigation(p => p.Doses).AutoInclude();
 
-        var doses = builder.Entity<PlanDose>();
-        doses.HasOne<Medication>().WithMany().HasForeignKey(d => d.MedicationId).OnDelete(DeleteBehavior.Restrict);
+        doses.HasOne<Medication>().WithMany().HasForeignKey(nameof(PlanDose.MedicationId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
         doses.Property(d => d.Route).HasConversion<string>();
         doses.Property(d => d.Unit).HasConversion<string>();
         doses.PrimitiveCollection(d => d.Weekdays).ElementType(e => e.HasConversion<string>());
 
         var logs = builder.Entity<MedicationLogEntity>();
         logs.HasOne<PlanDose>().WithMany()
-            .HasForeignKey(l => new { l.PlanDoseId, l.MedicationId })
-            .HasPrincipalKey(d => new { d.Id, d.MedicationId }).OnDelete(DeleteBehavior.Restrict);
+            .HasForeignKey(l => new { l.PlanDoseId, l.ProfileId, l.MedicationId })
+            .HasPrincipalKey(nameof(PlanDose.Id), ProfileOwnership.ProfileId, nameof(PlanDose.MedicationId))
+            .OnDelete(DeleteBehavior.Restrict);
         logs.HasIndex(l => new { l.PlanDoseId, l.ScheduledAt }).IsUnique();
 
         var lots = builder.Entity<InventoryLot>();
-        lots.HasOne<Medication>().WithMany().HasForeignKey(l => l.MedicationId).OnDelete(DeleteBehavior.Restrict);
+        lots.HasProfile();
+        lots.HasOne<Medication>().WithMany().HasForeignKey(l => new { l.MedicationId, l.ProfileId })
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
         lots.Property(l => l.Unit).HasConversion<string>();
         lots.Property(l => l.Entries).HasConversion(
             entries => JsonConvert.SerializeObject(entries, HrtDbJsonSettings.Default),
             json => JsonConvert.DeserializeObject<ImmutableList<StockEntry>>(json, HrtDbJsonSettings.Default)!);
         lots.HasIndex(l => new { l.MedicationId, l.ExpiresOn });
 
-        builder.Entity<MedicalEvent>().Property(e => e.Type).HasConversion<string>();
-        builder.Entity<SymptomDefinition>().HasIndex(d => d.Name).IsUnique();
+        var medicalEvents = builder.Entity<MedicalEvent>();
+        medicalEvents.HasProfile();
+        medicalEvents.Property(e => e.Type).HasConversion<string>();
+        builder.Entity<JournalRecord>().HasProfile();
+        var definitions = builder.Entity<SymptomDefinition>();
+        definitions.HasProfile();
+        definitions.HasIndex(d => new { d.ProfileId, d.Name }).IsUnique();
         var symptoms = builder.Entity<SymptomRecord>();
-        symptoms.HasOne<SymptomDefinition>().WithMany().HasForeignKey(s => s.SymptomDefinitionId)
-            .OnDelete(DeleteBehavior.Restrict);
-        symptoms.HasOne<JournalRecord>().WithMany().HasForeignKey(s => s.JournalRecordId)
-            .OnDelete(DeleteBehavior.SetNull);
+        symptoms.HasProfile();
+        symptoms.HasOne<SymptomDefinition>().WithMany().HasForeignKey(s => new { s.SymptomDefinitionId, s.ProfileId })
+            .HasPrincipalKey(d => new { d.Id, d.ProfileId }).OnDelete(DeleteBehavior.Restrict);
+        // SET NULL must clear the optional journal link without clearing the symptom's owner.
+        symptoms.Property<Guid?>(ProfileOwnership.JournalProfileId);
+        symptoms.HasOne<JournalRecord>().WithMany().HasForeignKey(nameof(SymptomRecord.JournalRecordId), ProfileOwnership.JournalProfileId)
+            .HasPrincipalKey(j => new { j.Id, j.ProfileId }).OnDelete(DeleteBehavior.SetNull);
+        symptoms.ToTable(table => table.HasCheckConstraint("CK_JournalScope", """
+            (JournalRecordId IS NULL AND JournalProfileId IS NULL) OR
+            (JournalRecordId IS NOT NULL AND JournalProfileId IS ProfileId)
+            """));
 
         var files = builder.Entity<Attachment>();
         files.ToTable("Attachments", t => t.HasCheckConstraint("CK_Attachment", """
@@ -56,21 +75,31 @@ internal static class TrackingConfiguration
         files.HasOne<JournalRecord>().WithMany().HasForeignKey(f => f.JournalRecordId).OnDelete(DeleteBehavior.Restrict);
 
         var models = builder.Entity<PersonalPkModel>();
-        models.HasOne<Medication>().WithMany().HasForeignKey(m => m.MedicationId).OnDelete(DeleteBehavior.Restrict);
-        models.HasOne<LabMarker>().WithMany().HasForeignKey(m => m.MarkerId).OnDelete(DeleteBehavior.Restrict);
+        models.HasProfile();
+        models.HasOne<Medication>().WithMany().HasForeignKey(m => new { m.MedicationId, m.ProfileId })
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
+        models.HasScopedMarker();
         models.Property(m => m.Route).HasConversion<string>();
         models.HasIndex(m => new { m.MedicationId, m.Route, m.MarkerId, m.ModelName, m.ModelVersion, m.Revision })
             .IsUnique();
         models.HasMany(m => m.Parameters).WithOne().HasForeignKey(p => p.ModelId);
-        models.HasMany(m => m.Observations).WithOne().HasForeignKey(o => o.ModelId);
+        var observations = builder.Entity<PkObservation>();
+        observations.Property<Guid>(ProfileOwnership.ProfileId).ValueGeneratedNever();
+        models.HasMany(m => m.Observations).WithOne().HasForeignKey(nameof(PkObservation.ModelId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId });
         models.Navigation(m => m.Parameters).AutoInclude();
         models.Navigation(m => m.Observations).AutoInclude();
         builder.Entity<PkParameter>().HasIndex(p => new { p.ModelId, p.Name }).IsUnique();
-        var observations = builder.Entity<PkObservation>();
-        observations.HasOne<LabItem>().WithMany().HasForeignKey(o => o.LabItemId).OnDelete(DeleteBehavior.Restrict);
+        observations.HasOne<LabItem>().WithMany().HasForeignKey(nameof(PkObservation.LabItemId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(nameof(LabItem.Id), ProfileOwnership.ProfileId).OnDelete(DeleteBehavior.Restrict);
         observations.HasIndex(o => new { o.ModelId, o.LabItemId }).IsUnique();
 
-        builder.Entity<BodyMeasurementRecord>().Property(r => r.CircumferenceUnit).HasConversion<string>();
-        builder.Entity<LabItem>().Property(i => i.CalibrationReview).HasConversion<string>();
+        var body = builder.Entity<BodyMeasurementRecord>();
+        body.HasProfile();
+        body.Property(r => r.CircumferenceUnit).HasConversion<string>();
+        builder.Entity<GeneralMeasurementRecord>().HasProfile();
+        var labItems = builder.Entity<LabItem>();
+        labItems.HasScopedMarker();
+        labItems.Property(i => i.CalibrationReview).HasConversion<string>();
     }
 }

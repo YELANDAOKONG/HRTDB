@@ -1,0 +1,113 @@
+using System.Collections.Immutable;
+
+using HRTDB.Domain.Enums;
+using static HRTDB.Catalog.Presets.MedicationPresetFactory;
+using static HRTDB.Domain.Enums.MedicationDoseUnit;
+using static HRTDB.Domain.Enums.RouteOfAdministration;
+
+namespace HRTDB.Catalog.Presets;
+
+internal static class OralMedicationPresets
+{
+    private const string EstrofemLabel = "https://www.medsafe.govt.nz/Profs/Datasheet/e/estrofemtab.pdf";
+    private const string ClimenLabel = "https://tfsci.mtf.wiki/zh-cn/misc/climen/";
+    private const string FemostonLabel = "https://www.medicines.org.uk/emc/product/5523/pil";
+    private const string ProveraSetId = "a586be28-96af-4fed-a13f-9b94fd4c7405";
+
+    internal static ImmutableArray<MedicationPreset> Entries { get; } =
+    [
+        .. ProgynovaPresets.Entries,
+        OralSolid("estrofem-1-mg", "E2", "Estrofem", MedicationDoseUnit.Tablet, 1m,
+            "NZ", EstrofemLabel, ["诺坤复", "諾坤復", "雌二醇"]),
+        OralSolid("estrofem-2-mg", "E2", "Estrofem", MedicationDoseUnit.Tablet, 2m,
+            "NZ", EstrofemLabel, ["诺坤复", "諾坤復", "雌二醇"]),
+        OralSolid("androcur-50-mg", "CPA", "Androcur", MedicationDoseUnit.Tablet, 50m,
+            "TR", "https://titck.gov.tr/storage/Archive/2024/kubKtAttachments/ANDROCUR50mgKB_5a468428-5f66-4d87-8ab5-8b36c5de2127.pdf",
+            ["安得卡", "色普龙", "色谱龙", "色普龍", "色譜龍", "醋酸环丙孕酮", "土色", "台色", "德色"]),
+        OralSolid("androcur-100-mg", "CPA", "Androcur", MedicationDoseUnit.Tablet, 100m,
+            "TR", "https://titck.gov.tr/storage/Archive/2025/kubKtAttachments/yaynlanacakandrocur100Ek31312kt_17_06_2025.pdf",
+            ["安得卡", "色普龙", "色谱龙", "色普龍", "色譜龍", "醋酸环丙孕酮", "土色"]),
+        OralSolid("siterone-50-mg", "CPA", "Siterone", MedicationDoseUnit.Tablet, 50m,
+            "NZ", "https://www.medsafe.govt.nz/DbSearch/ProductDetail?Product_id=9839", ["新色", "醋酸环丙孕酮"]),
+        OralSolid("aldactone-25-mg", "SPIRO", "Aldactone", MedicationDoseUnit.Tablet, 25m,
+            "US", DailyMed("0fed2822-3a03-4b64-9857-c682fcd462bc"), ["螺内酯", "螺內酯", "安体舒通"]),
+        OralSolid("aldactone-100-mg", "SPIRO", "Aldactone", MedicationDoseUnit.Tablet, 100m,
+            "US", DailyMed("0fed2822-3a03-4b64-9857-c682fcd462bc"), ["螺内酯", "螺內酯", "安体舒通"]),
+        OralSolid("casodex-50-mg", "BICA", "Casodex", MedicationDoseUnit.Tablet, 50m,
+            "US", DailyMed("dfee4fe7-8478-4a3e-925d-00be3cd0ab67"), ["康士得", "比卡鲁胺", "BICAL"]),
+        OralSolid("prometrium-100-mg", "P4", "Prometrium", MedicationDoseUnit.Capsule, 100m,
+            "US", DailyMed("1cf237ff-c4f8-4faa-a7aa-77599c856889"), ["黄体酮", "微粒化黄体酮", "micronized progesterone"]),
+        OralSolid("prometrium-200-mg", "P4", "Prometrium", MedicationDoseUnit.Capsule, 200m,
+            "US", DailyMed("1cf237ff-c4f8-4faa-a7aa-77599c856889"), ["黄体酮", "微粒化黄体酮", "micronized progesterone"]),
+        OralSolid("provera-5-mg", "MPA", "Provera", MedicationDoseUnit.Tablet, 5m,
+            "US", DailyMed("a586be28-96af-4fed-a13f-9b94fd4c7405"), ["醋酸甲羟孕酮", "安宫黄体酮"]),
+        OralSolid("propecia-1-mg", "FIN", "Propecia", MedicationDoseUnit.Tablet, 1m,
+            "US", DailyMed("6f904709-65aa-44ce-b144-b4c8a0416e36"), ["保法止", "非那雄胺"]),
+        OralSolid("proscar-5-mg", "FIN", "Proscar", Tablet, 5m,
+            "US", DailyMed("6f988153-fc74-4ca4-b29a-111f750c4a4b"), ["保列治", "非那雄胺"]),
+        OralSolid("avodart-0-5-mg", "DUT", "Avodart", MedicationDoseUnit.Capsule, 0.5m,
+            "US", DailyMed("960797b3-09b1-4d6a-8ece-8b5d918e93e4"), ["度他雄胺"]),
+        OralSolid("andriol-testocaps-40-mg", "TU", "Andriol Testocaps", Capsule, 40m,
+            "ID", "https://registrasiobat.pom.go.id/files/assesment-reports/01701238266.pdf", ["安特尔", "十一酸睾酮"]),
+        OralSolid("primolut-n-5-mg", "NET", "Primolut N", Tablet, 5m,
+            "NZ", "https://www.medsafe.govt.nz/profs/datasheet/p/primolutntab.pdf", ["炔诺酮", "炔諾酮"]),
+        OralSolid("xianjing-1-mg", "EV", "Xianjing", Tablet, 1m,
+            "CN", "https://nmpa.gov.cn/datasearch/search-info.html?nmpa=aWQ9ZDk5MTgwNmYyYjNiYzBkMDkyMDNhOTE0ZjQwZTc2OTcmaXRlbUlkPWZmODA4MDgxODNjYWQ3NTAwMTg0MDg4MWY4NDgxNzlm",
+            ["仙静", "仙靜", "戊酸雌二醇"]),
+        OralSolid("climen-white-2-mg", "EV", "Climen (white tablet)", Tablet, 2m,
+            "CN", ClimenLabel, ["克龄蒙", "克齡蒙", "戊酸雌二醇"]),
+        Combination("climen-pink-2-mg-1-mg", "Climen (pink tablet)", "Tablet", Oral, Tablet,
+            "CN", ClimenLabel, ["克龄蒙", "克齡蒙", "戊酸雌二醇", "醋酸环丙孕酮"], [("EV", 2m), ("CPA", 1m)]),
+        OralSolid("femoston-white-1-mg", "E2", "Femoston 1/10 (white tablet)", Tablet, 1m,
+            "GB", FemostonLabel, ["芬吗通", "芬嗎通", "雌二醇"]),
+        Combination("femoston-grey-1-mg-10-mg", "Femoston 1/10 (grey tablet)", "Tablet", Oral, Tablet,
+            "GB", FemostonLabel, ["芬吗通", "芬嗎通", "雌二醇", "地屈孕酮"], [("E2", 1m), ("DYG", 10m)]),
+        OralSolid("femoston-red-2-mg", "E2", "Femoston 2/10 (red tablet)", Tablet, 2m,
+            "GB", FemostonLabel, ["芬吗通", "芬嗎通", "雌二醇"]),
+        Combination("femoston-yellow-2-mg-10-mg", "Femoston 2/10 (yellow tablet)", "Tablet", Oral, Tablet,
+            "GB", FemostonLabel, ["芬吗通", "芬嗎通", "雌二醇", "地屈孕酮"], [("E2", 2m), ("DYG", 10m)]),
+        OralSolid("duphaston-10-mg", "DYG", "Duphaston", Tablet, 10m,
+            "IE", "https://assets.hpra.ie/products/Human/30031/Licence_PA22668-013-001_24092025144450.pdf", ["达芙通", "地屈孕酮"]),
+        OralSolid("androcur-10-mg", "CPA", "Androcur", Tablet, 10m,
+            "DE", "https://www.fachinfo.de/fi/pdf/000128", ["安得卡", "色普龙", "色谱龙", "色普龍", "色譜龍", "德色", "醋酸环丙孕酮"]),
+        OralSolid("siterone-100-mg", "CPA", "Siterone", Tablet, 100m,
+            "NZ", "https://www.medsafe.govt.nz/profs/datasheet/s/Siteronetab.pdf", ["新色", "醋酸环丙孕酮"]),
+        OralSolid("huadian-50-mg", "CPA", "Huadian", Tablet, 50m,
+            "CN", "https://mtf.wiki/hugo-static/documents/huadian-zh.pdf", ["华典", "華典", "国色", "國色", "醋酸环丙孕酮"]),
+        OralSolid("prostal-25-mg", "CMA", "Prostal", Tablet, 25m,
+            "JP", "https://www.pmda.go.jp/files/000272719.pdf", ["日色", "醋酸氯地孕酮"]),
+        Create("prostal-l-50-mg", "CMA", "Prostal-L", "Extended-release tablet", Oral, Tablet, 50m,
+            "JP", "https://www.pmda.go.jp/files/000272719.pdf", ["日色", "醋酸氯地孕酮"]),
+        OralSolid("spironolactone-20-mg", "SPIRO", "Spironolactone", Tablet, 20m,
+            "CN", "https://tfsci.mtf.wiki/zh-cn/misc/spiro-tablet/", ["螺内酯", "螺內酯", "安体舒通"]),
+        OralSolid("aldactone-50-mg", "SPIRO", "Aldactone", Tablet, 50m,
+            "US", DailyMed("0fed2822-3a03-4b64-9857-c682fcd462bc"), ["螺内酯", "螺內酯", "安体舒通"]),
+        OralSolid("casodex-150-mg", "BICA", "Casodex", Tablet, 150m,
+            "GB", "https://www.medicines.org.uk/emc/product/3805/smpc", ["康士得", "可蘇多", "比卡鲁胺", "BICAL"]),
+        OralSolid("xianju-mpa-2-mg", "MPA", "Xianju medroxyprogesterone acetate", Tablet, 2m,
+            "CN", "https://mtf.wiki/hugo-static/images/medicine/medroxyprogesterone/xianju-manual-zh.png", ["仙琚", "醋酸甲羟孕酮", "安宫黄体酮"]),
+        OralSolid("botaivikang-mpa-2-mg", "MPA", "Botai Weikang", Tablet, 2m,
+            "CN", "https://db.yaozh.com/instruct/7716935000000113.html", ["博泰维康", "醋酸甲羟孕酮"]),
+        OralSolid("silian-mpa-250-mg", "MPA", "Silian medroxyprogesterone acetate", Tablet, 250m,
+            "CN", "https://www.yaopinnet.com/sms_pdf/H11021562o.pdf", ["创盈", "斯利安", "醋酸甲羟孕酮"]),
+        OralSolid("farlutal-500-mg", "MPA", "Farlutal", Tablet, 500m,
+            "ES", "https://cima.aemps.es/cima/dochtml/ft/57258/FT_57258.html", ["法禄达", "醋酸甲羟孕酮"]),
+        OralSolid("provera-2-5-mg", "MPA", "Provera", Tablet, 2.5m,
+            "US", DailyMed(ProveraSetId), ["醋酸甲羟孕酮", "安宫黄体酮"]),
+        OralSolid("provera-10-mg", "MPA", "Provera", Tablet, 10m,
+            "US", DailyMed(ProveraSetId), ["醋酸甲羟孕酮", "安宫黄体酮"]),
+        OralSolid("evista-60-mg", "RLX", "Evista", Tablet, 60m,
+            "US", DailyMed("fcaaa6dc-74e8-4fb8-800c-5574bf0f8de9"), ["易维特", "雷洛昔芬", "盐酸雷洛昔芬"]),
+        OralSolid("nolvadex-10-mg", "TAM", "Nolvadex", Tablet, 10m,
+            "GB", "https://www.medicines.org.uk/emc/product/101401/smpc", ["他莫昔芬", "枸橼酸他莫昔芬"]),
+        OralSolid("nolvadex-d-20-mg", "TAM", "Nolvadex D", Tablet, 20m,
+            "GB", "https://www.medicines.org.uk/emc/product/101401/smpc", ["他莫昔芬", "枸橼酸他莫昔芬"]),
+        Combination("diane-35", "Diane-35", "Tablet", Oral, Tablet, "CA",
+            "https://health-products.canada.ca/dpd-bdpp/info?code=53444&lang=eng",
+            ["达英-35", "黛麗安", "炔雌醇", "醋酸环丙孕酮"], [("CPA", 2m), ("EE", 0.035m)]),
+        OralSolid("premarin-0-625-mg", "CEE", "Premarin", Tablet, 0.625m,
+            "US", "https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/004782s179lbl.pdf", ["倍美力", "结合雌激素"]),
+        OralSolid("ovestin-1-mg", "E3", "Ovestin", Tablet, 1m,
+            "NZ", "https://www.medsafe.govt.nz/profs/datasheet/o/Ovestintab.pdf", ["雌三醇"])
+    ];
+}

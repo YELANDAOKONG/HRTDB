@@ -8,6 +8,8 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class Medication : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
+
     /// <summary>
     /// International non-proprietary name (INN) or generic substance name.
     /// Example: "Estradiol Valerate", "Testosterone Cypionate".

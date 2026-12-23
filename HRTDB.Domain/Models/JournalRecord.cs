@@ -5,6 +5,8 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class JournalRecord : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
+
     // ── Timestamp ────────────────────────────────────────────────────────────
 
     /// <summary>UTC calendar date of the journal entry.</summary>

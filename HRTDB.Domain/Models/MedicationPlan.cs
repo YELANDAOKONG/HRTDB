@@ -4,6 +4,7 @@ namespace HRTDB.Domain.Models;
 
 public sealed class MedicationPlan : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
     public string Name { get; set; } = string.Empty;
     public DateOnly StartsOn { get; set; }
     public DateOnly? EndsOn { get; set; }
@@ -22,7 +23,10 @@ public sealed class MedicationPlan : TrackedRecord
             var local = day.ToDateTime(dose.LocalTime);
             while (zone.IsInvalidTime(local)) local = local.AddMinutes(1);
             var instant = TimeZoneInfo.ConvertTimeToUtc(local, zone);
-            yield return new ScheduledDose(dose.Id, dose.MedicationId, instant, dose.Route, dose.Quantity, dose.Unit);
+            yield return new ScheduledDose(dose.Id, dose.MedicationId, instant, dose.Route, dose.Quantity, dose.Unit)
+            {
+                ProfileId = ProfileId,
+            };
         }
     }
 }
@@ -48,6 +52,3 @@ public sealed class PlanDose : TrackedRecord
             && (Weekdays.Count == 0 || Weekdays.Contains(day.DayOfWeek));
     }
 }
-
-public sealed record ScheduledDose(Guid PlanDoseId, Guid MedicationId, DateTimeOffset ScheduledAt,
-    RouteOfAdministration Route, decimal Quantity, MedicationDoseUnit Unit);

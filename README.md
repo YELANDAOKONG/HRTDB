@@ -15,8 +15,9 @@
 
 | Project | Description |
 | --- | --- |
-| `HRTDB` | Umbrella package referencing the domain, persistence, and cryptography libraries. |
-| `HRTDB.Domain` | Core domain models, medication catalog, unit conversions, and serialization settings. |
+| `HRTDB` | Umbrella package referencing the domain, catalog, persistence, and cryptography libraries. |
+| `HRTDB.Domain` | Core domain models, medication substance definitions, unit conversions, and serialization settings. |
+| `HRTDB.Catalog` | Offline directory of common HRT products and their labeled strengths. |
 | `HRTDB.Entities` | Entity Framework Core mappings, SQLite integration, and `HrtDbContext`. |
 | `HRTDB.Cryptography` | Hybrid cryptography and encryption primitives built on Bouncy Castle. |
 | `HRTDB.Cryptography.Tests` | Unit tests for cryptographic algorithms, encodings, and key generation. |
@@ -38,6 +39,12 @@ dotnet test HRTDB.sln
 
 ### Integration
 
-Reference the `HRTDB` aggregate project to pull in all components, or reference `HRTDB.Domain`, `HRTDB.Entities`, or `HRTDB.Cryptography` individually depending on what your application needs.
+Reference the `HRTDB` aggregate project to pull in all components, or reference `HRTDB.Catalog` and other component projects individually as needed.
 
 When using `HRTDB.Entities`, supply your own `DbContextOptions` and SQLite connection string when configuring `HrtDbContext`.
+
+### Built-in medication products
+
+Use `HRTDB.Catalog.BuiltInMedicationCatalog.Search("补佳乐")` to list matching products and strengths. Use `Find("progynova-1-mg")` if you know the product's stable catalog code. Call `CreateMedication(profileId)` on the selected preset to get an editable `Medication` with a new record ID for that profile. Save it through the same path as a custom product; the catalog does not seed the database.
+
+Each preset cites a product label and its market. Strengths describe the preparation and are not dosing recommendations. See [references](REFERENCES.md#built-in-product-catalog) for the selection criteria.

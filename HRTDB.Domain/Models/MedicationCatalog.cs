@@ -15,8 +15,9 @@ public static class MedicationCatalog
         public MedicationCategory Category { get; } = category;
         public IReadOnlyList<RouteOfAdministration> CommonRoutes { get; } = Array.AsReadOnly(routes);
 
-        public Medication CreateMedication() => new()
+        public Medication CreateMedication(Guid profileId) => new()
         {
+            ProfileId = profileId,
             SubstanceCode = Code,
             GenericName = Name,
             Category = Category,
@@ -29,6 +30,11 @@ public static class MedicationCatalog
         new("E1", "Estrone", Estrogen, Vaginal),
         new("ESTROPIPATE", "Estropipate", Estrogen, Oral),
         new("E3", "Estriol", Estrogen, Oral, Vaginal),
+        new("EE", "Ethinyl estradiol", Estrogen, Oral),
+        new("CEE", "Conjugated estrogens", Estrogen, Oral),
+        new("PEP", "Polyestradiol phosphate", Estrogen, IntramuscularInjection),
+        new("DES", "Diethylstilbestrol", Estrogen, Oral),
+        new("EMP", "Estramustine phosphate", Other, Oral),
         new("E2", "Estradiol", Estrogen, Oral, Sublingual, TransdermalGel, TransdermalPatch),
         new("EV", "Estradiol valerate", Estrogen, Oral, Sublingual, UnspecifiedInjection),
         new("EB", "Estradiol benzoate", Estrogen, UnspecifiedInjection),
@@ -40,11 +46,14 @@ public static class MedicationCatalog
         new("TE", "Testosterone enanthate", Androgen, UnspecifiedInjection),
         new("TU", "Testosterone undecanoate", Androgen, Oral, UnspecifiedInjection),
         new("P4", "Progesterone", Progestogen, Oral),
+        new("DYG", "Dydrogesterone", Progestogen, Oral),
+        new("CMA", "Chlormadinone acetate", Progestogen, Oral),
         new("MPA", "Medroxyprogesterone acetate", Progestogen, Oral),
         new("NET", "Norethisterone", Progestogen, Oral),
         new("CPA", "Cyproterone acetate", Antiandrogen, Oral),
         new("SPIRO", "Spironolactone", Antiandrogen, Oral),
         new("BICA", "Bicalutamide", Antiandrogen, Oral),
+        new("FLU", "Flutamide", Antiandrogen, Oral),
         new("FIN", "Finasteride", FiveAlphaReductaseInhibitor, Oral),
         new("DUT", "Dutasteride", FiveAlphaReductaseInhibitor, Oral),
         new("RLX", "Raloxifene", Serm, Oral),

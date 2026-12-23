@@ -6,6 +6,8 @@ namespace HRTDB.Domain.Models;
 /// </summary>
 public class LabReport : TrackedRecord
 {
+    public Guid ProfileId { get; init; }
+
     /// <summary>UTC sample collection date. Times are UTC when known.</summary>
     public DateOnly CollectionDate { get; set; }
     public TimeOnly? CollectionTime { get; set; }

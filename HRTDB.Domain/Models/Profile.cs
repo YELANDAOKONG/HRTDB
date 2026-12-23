@@ -3,22 +3,22 @@ using HRTDB.Domain.Enums;
 namespace HRTDB.Domain.Models;
 
 /// <summary>
-/// Represents the single user profile for the HRTDB database.
+/// Identifies one person whose health records are stored in the dataset.
 /// All dates and times stored here are calendar-only (no time component needed).
 /// </summary>
 public class Profile : TrackedRecord
 {
     /// <summary>Display name chosen by the user.</summary>
-    public string DisplayName { get; set; } = string.Empty;
+    public string? DisplayName { get; set; }
 
     /// <summary>Date of birth (calendar date; no time zone ambiguity).</summary>
-    public DateOnly DateOfBirth { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
 
     /// <summary>Assigned gender at birth (AGAB).</summary>
-    public BiologicalSex Agab { get; set; }
+    public BiologicalSex? Agab { get; set; }
 
     /// <summary>Direction of hormone replacement therapy.</summary>
-    public HrtType HrtType { get; set; }
+    public HrtType? HrtType { get; set; }
 
     /// <summary>
     /// The date on which HRT was first started.

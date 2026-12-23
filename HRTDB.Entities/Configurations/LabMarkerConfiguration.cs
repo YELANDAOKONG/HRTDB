@@ -9,9 +9,18 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
 {
     public void Configure(EntityTypeBuilder<LabMarker> builder)
     {
-        builder.ToTable("LabMarkers");
+        builder.ToTable("LabMarkers", table => table.HasCheckConstraint("CK_LabMarkerOwner", $"""
+            (IsBuiltIn = 1 AND ProfileId IS NULL AND MarkerScopeId = '{ProfileOwnership.SharedScope}') OR
+            (IsBuiltIn = 0 AND ProfileId IS NOT NULL AND MarkerScopeId = ProfileId)
+            """));
         builder.HasKey(m => m.Id);
-        builder.HasData(BuiltInLabMarkers.Create());
+        builder.HasProfile();
+        builder.Property<Guid>(ProfileOwnership.MarkerScopeId).ValueGeneratedNever();
+        builder.HasData(BuiltInLabMarkers.Create().Select(m => new
+        {
+            m.Id, m.Code, m.DisplayName, m.DefaultUnit, m.Category, m.IsBuiltIn, m.CreatedAt, m.UpdatedAt,
+            MarkerScopeId = Guid.Empty,
+        }));
 
         builder.Property(m => m.Code)
                .IsRequired()
@@ -29,12 +38,8 @@ internal sealed class LabMarkerConfiguration : IEntityTypeConfiguration<LabMarke
                .HasConversion<string>()
                .HasMaxLength(64);
 
-        // Code should be unique across all markers.
-        builder.HasIndex(m => m.Code).IsUnique();
-
-        builder.HasMany<LabItem>()
-               .WithOne()
-               .HasForeignKey(i => i.MarkerId)
-               .OnDelete(DeleteBehavior.Restrict);
+        // Custom codes are local to a profile; shared codes have a separate scope.
+        builder.HasIndex(m => new { m.ProfileId, m.Code }).IsUnique();
+        builder.HasIndex(m => m.Code).HasFilter("ProfileId IS NULL").IsUnique();
     }
 }

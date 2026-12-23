@@ -9,11 +9,11 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
 {
     public void Configure(EntityTypeBuilder<Profile> builder)
     {
-        builder.ToTable("Profiles");
+        builder.ToTable("Profiles", table => table.HasCheckConstraint("CK_ProfileId",
+            $"Id <> '{ProfileOwnership.SharedScope}'"));
         builder.HasKey(p => p.Id);
 
         builder.Property(p => p.DisplayName)
-               .IsRequired()
                .HasMaxLength(256);
 
         builder.Property(p => p.Agab)

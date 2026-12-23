@@ -123,7 +123,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `MassUnit` | `Kilogram`, `Pound` |
 | `MedicalEventType` | `Other`, `Surgery`, `Gonadectomy`, `TherapyStarted`, `TherapyPaused`, `TherapyResumed`, `RegimenChanged`, `TherapyStopped` |
 | `MedicationCategory` | `Estrogen`, `Progestogen`, `Antiandrogen`, `FiveAlphaReductaseInhibitor`, `Serm`, `GnrhAgonist`, `GnrhAntagonist`, `UnspecifiedGnrhTherapy`, `Androgen`, `Other` |
-| `MedicationDoseUnit` | `Mg`, `Mcg`, `Ml`, `Gram`, `Drops`, `Pumps`, `Sachet`, `Tablet`, `Capsule`, `Spray`, `Patch`, `Implant`, `InternationalUnit` |
+| `MedicationDoseUnit` | `Mg`, `Mcg`, `Ml`, `Gram`, `Drops`, `Pumps`, `Sachet`, `Tablet`, `Capsule`, `Spray`, `Patch`, `Implant`, `InternationalUnit`, `Vial`, `Syringe` |
 | `MedicationEventType` | `Administration`, `PatchApplied`, `PatchRemoved`, `ImplantInserted`, `ImplantRemoved` |
 | `MedicationStatus` | `Completed`, `Missed`, `Skipped`, `Deferred`, `Cancelled` |
 | `RouteOfAdministration` | `Oral`, `Sublingual`, `Buccal`, `TransdermalPatch`, `TransdermalGel`, `IntramuscularInjection`, `SubcutaneousInjection`, `Vaginal`, `Rectal`, `Intranasal`, `Implant`, `UnspecifiedInjection` |

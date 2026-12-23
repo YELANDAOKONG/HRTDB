@@ -32,5 +32,9 @@ public enum MedicationDoseUnit
     Capsule,
     Spray,
     Implant,
-    InternationalUnit
+    InternationalUnit,
+    /// <summary>One labeled vial of medication, before reconstitution where applicable.</summary>
+    Vial,
+    /// <summary>One labeled prefilled syringe.</summary>
+    Syringe
 }

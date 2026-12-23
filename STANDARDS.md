@@ -26,7 +26,7 @@
 ## Source organization
 
 - File-scoped namespaces.
-- Exactly one top-level type per file. File name equals type name.
+- Exactly one top-level type per file. Name C# source files `<TypeName>.cs`, with no extra dots before `.cs`.
 - Folder path under the project root equals the namespace after the project name.
 - Put top-level interfaces in an `Interfaces` folder within the feature that owns the contract.
 - Using directives: System, then third-party dependencies, then project/internal namespaces, with a blank line between groups that are present.

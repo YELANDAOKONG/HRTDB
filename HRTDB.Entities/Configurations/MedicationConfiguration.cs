@@ -16,6 +16,7 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
             "PatchReleaseMcgPerDay IS NULL OR CAST(PatchReleaseMcgPerDay AS REAL) > 0"));
         builder.HasIndex(m => m.SubstanceCode);
         builder.HasKey(m => m.Id);
+        builder.HasProfile();
 
         builder.Property(m => m.GenericName)
                .IsRequired()
@@ -42,7 +43,8 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
 
         builder.HasMany<MedicationLogEntity>()
                .WithOne(l => l.Medication)
-               .HasForeignKey(l => l.MedicationId)
+               .HasForeignKey(l => new { l.MedicationId, l.ProfileId })
+               .HasPrincipalKey(m => new { m.Id, m.ProfileId })
                .OnDelete(DeleteBehavior.Restrict);
     }
 }

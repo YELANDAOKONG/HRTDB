@@ -13,6 +13,7 @@ internal sealed class LabItemConfiguration : IEntityTypeConfiguration<LabItem>
             "(Value IS NOT NULL AND (Unit IS NOT NULL OR length(trim(coalesce(ReportedUnit, ''))) > 0)) " +
             "OR (Value IS NULL AND length(trim(coalesce(ReportedValue, ''))) > 0)"));
         builder.HasKey(i => i.Id);
+        builder.Property<Guid>(ProfileOwnership.ProfileId).ValueGeneratedNever();
 
         builder.Property(i => i.Value)
                .HasPrecision(18, 6);

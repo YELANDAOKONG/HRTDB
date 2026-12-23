@@ -5,6 +5,10 @@ namespace HRTDB.Entities.Entities;
 
 public class MedicationLog : DomainMedicationLog
 {
+    private MedicationLog? _startEvent;
+    private MedicationLog? _removalEvent;
+    private Domain.Models.Medication _medication = null!;
+
     public MedicationLog() { }
 
     private MedicationLog(DomainMedicationLog source) : base(source)
@@ -30,9 +34,51 @@ public class MedicationLog : DomainMedicationLog
 
     public MedicationEventType? StartType { get; private set; }
 
-    public MedicationLog? StartEvent { get; set; }
-    public MedicationLog? RemovalEvent { get; set; }
-    public Domain.Models.Medication Medication { get; set; } = null!;
+    public MedicationLog? StartEvent
+    {
+        get => _startEvent;
+        set
+        {
+            if (value is not null)
+            {
+                RequireMatchingProfile(value.ProfileId);
+            }
+            _startEvent = value;
+        }
+    }
+
+    public MedicationLog? RemovalEvent
+    {
+        get => _removalEvent;
+        set
+        {
+            if (value is not null)
+            {
+                RequireMatchingProfile(value.ProfileId);
+            }
+            _removalEvent = value;
+        }
+    }
+
+    public Domain.Models.Medication Medication
+    {
+        get => _medication;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            RequireMatchingProfile(value.ProfileId);
+            _medication = value;
+        }
+    }
+
+    // EF fixup copies the composite foreign key from a navigation, including the owner.
+    private void RequireMatchingProfile(Guid profileId)
+    {
+        if (profileId != ProfileId)
+        {
+            throw new InvalidOperationException("Related medication records must belong to the same profile.");
+        }
+    }
 
     private static MedicationEventType? GetStartType(MedicationEventType eventType) => eventType switch
     {
