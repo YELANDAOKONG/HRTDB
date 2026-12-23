@@ -76,4 +76,4 @@ These models are not intended for dosing decisions. See [pharmacokinetic referen
 
 Copyright (c) 2026 YELANDAOKONG.
 
-HRTDB is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Copies previously distributed under the MIT License remain available under those terms. Third-party dependencies and materials cited in [REFERENCES.md](REFERENCES.md) retain their own license terms, if any.
+HRTDB's original code is licensed under the [MIT License](LICENSE). This license does not grant rights to third-party dependencies or materials cited in [REFERENCES.md](REFERENCES.md); check their applicable terms separately.

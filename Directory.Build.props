@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <NoWarn>$(NoWarn);NU1510</NoWarn>
-        <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <Copyright>Copyright (c) 2026 YELANDAOKONG</Copyright>
     </PropertyGroup>
 
