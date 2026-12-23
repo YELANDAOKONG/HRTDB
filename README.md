@@ -15,9 +15,10 @@
 
 | Project | Description |
 | --- | --- |
-| `HRTDB` | Umbrella package referencing the domain, catalog, persistence, and cryptography libraries. |
+| `HRTDB` | Umbrella package referencing the domain, catalog, persistence, estimation, and cryptography libraries. |
 | `HRTDB.Domain` | Core domain models, medication substance definitions, unit conversions, and serialization settings. |
 | `HRTDB.Catalog` | Offline directory of common HRT products and their labeled strengths. |
+| `HRTDB.Estimation` | E2 and testosterone concentration estimation and calibration, independent of persistence. |
 | `HRTDB.Entities` | Entity Framework Core mappings, SQLite integration, and `HrtDbContext`. |
 | `HRTDB.Cryptography` | Hybrid cryptography and encryption primitives built on Bouncy Castle. |
 | `HRTDB.Cryptography.Tests` | Unit tests for cryptographic algorithms, encodings, and key generation. |
@@ -56,3 +57,11 @@ For a saved product, set the log's `MedicationId`, actual `Route`, `Dose`, and `
 For a completed dose, patch application, or implant insertion, optionally set `InventoryLotId` to an inventory lot belonging to the same profile and medication. The link records which lot was used, even if that lot has no batch number; stock changes must be recorded separately. Removal events refer to the original application or insertion rather than carrying their own lot link.
 
 For a standalone administration without a saved product, leave `MedicationId` unset and call `CaptureDirectDose` with either the mass of each ingredient in milligrams or the formulation and actual amount administered. For a gel, match the concentration basis to the weight or volume used; the package size does not determine that amount. Both entry paths retain a snapshot on the same log type without changing the product catalog. Plans and paired patch or implant events still reference a saved product. The existing general data protocol does not represent product-free logs or inventory lot links.
+
+### Estimating hormone concentrations
+
+Use `HRTDB.Estimation.HormoneEstimator.Run` with one profile's dose snapshots and, optionally, lab reports. Each run requires a body weight, a UTC cutoff (or an offset-bearing instant), and explicit model and calibration choices. Call `At` on the result for exact timestamps; the result is read-only and does not update the database. Concentrations are in pg/mL for E2 and ng/dL for testosterone.
+
+Without an explicit endogenous baseline the curve represents only the modeled contribution of recorded doses. Calibration requires a baseline assumption and the ID of the matching total-hormone lab marker. `AmplitudeAndAbsorption` keeps the population absorption rate when samples cannot distinguish kinetics from a change in amplitude. Check dose and lab diagnostics before interpreting a partial estimate. A historical run needs record versions available at its cutoff; the current database does not reconstruct older revisions. A forecast uses known doses only, and wear estimated from a patch plan is flagged.
+
+These models are not intended for dosing decisions. See [pharmacokinetic references](REFERENCES.md#pharmacokinetic-estimation) for formulation coverage and known discrepancies with measured data.

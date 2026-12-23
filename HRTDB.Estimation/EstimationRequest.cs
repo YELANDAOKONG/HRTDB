@@ -1,0 +1,8 @@
+namespace HRTDB.Estimation;
+
+/// <param name="AsOf">Only events and result versions available by this instant are used.</param>
+/// <param name="LabMarkerId">Identity of the total-hormone marker; required for calibration.</param>
+/// <param name="Baseline">Explicit endogenous concentration assumption (E2 in pg/mL, T in ng/dL); required for calibration.</param>
+public sealed record EstimationRequest(Guid ProfileId, Hormone Hormone, DateTimeOffset AsOf,
+    double BodyWeightKg, EstimationModel Model, CalibrationMethod Calibration,
+    Guid? LabMarkerId = null, double? Baseline = null);

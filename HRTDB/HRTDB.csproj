@@ -11,6 +11,7 @@
       <ProjectReference Include="..\HRTDB.Data\HRTDB.Data.csproj" />
       <ProjectReference Include="..\HRTDB.Domain\HRTDB.Domain.csproj" />
       <ProjectReference Include="..\HRTDB.Entities\HRTDB.Entities.csproj" />
+      <ProjectReference Include="..\HRTDB.Estimation\HRTDB.Estimation.csproj" />
       <ProjectReference Include="..\HRTDB.Cryptography\HRTDB.Cryptography.csproj" />
     </ItemGroup>
 
