@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Bson;
 using Newtonsoft.Json.Serialization;
+
 using HRTDB.Domain.Converters;
 
 namespace HRTDB.Domain;
@@ -14,22 +15,24 @@ namespace HRTDB.Domain;
 /// <para/>
 /// Example — JSON:
 /// <code>
-/// string json = JsonConvert.SerializeObject(medicationLog, HrtDbJsonSettings.Default);
-/// var log    = JsonConvert.DeserializeObject&lt;MedicationLog&gt;(json, HrtDbJsonSettings.Default);
+/// string json = JsonConvert.SerializeObject(medicationLog, HrtDbSerializationSettings.Default);
+/// var log    = JsonConvert.DeserializeObject&lt;MedicationLog&gt;(json, HrtDbSerializationSettings.Default);
 /// </code>
 /// Example — BSON:
 /// <code>
-/// byte[] bson = HrtDbJsonSettings.SerializeBson(medicationLog);
-/// var log    = HrtDbJsonSettings.DeserializeBson&lt;MedicationLog&gt;(bson);
+/// byte[] bson = HrtDbSerializationSettings.SerializeBson(medicationLog);
+/// var log    = HrtDbSerializationSettings.DeserializeBson&lt;MedicationLog&gt;(bson);
 /// </code>
 /// </remarks>
-public static class HrtDbJsonSettings
+public static class HrtDbSerializationSettings
 {
     /// <summary>
     /// A shared <see cref="JsonSerializerSettings"/> instance with all required HRTDB converters
-    /// pre-registered. Safe to reuse across threads (the settings object is not mutated after creation).
+    /// pre-registered. Do not mutate it after initialization; serializer use is safe across threads.
     /// </summary>
     public static readonly JsonSerializerSettings Default = BuildSettings();
+
+    private static readonly JsonSerializerSettings BsonSettings = BuildBsonSettings();
 
     private static JsonSerializerSettings BuildSettings() => new()
     {
@@ -55,6 +58,16 @@ public static class HrtDbJsonSettings
         Formatting = Formatting.None,
     };
 
+    private static JsonSerializerSettings BuildBsonSettings()
+    {
+        // BSON's legacy writer cannot preserve decimal values or 100 ns instants as native scalar types.
+        var settings = BuildSettings();
+        settings.Converters.Insert(0, new DecimalBsonConverter());
+        settings.Converters.Insert(0, new GuidBsonConverter());
+        settings.Converters.Insert(0, new DateTimeOffsetBsonConverter());
+        return settings;
+    }
+
     // ── BSON helpers ─────────────────────────────────────────────────────────
 
     /// <summary>Serializes <paramref name="value"/> to a BSON byte array.</summary>
@@ -62,15 +75,22 @@ public static class HrtDbJsonSettings
     {
         using var ms = new MemoryStream();
         using var writer = new BsonDataWriter(ms);
-        JsonSerializer.CreateDefault(Default).Serialize(writer, value);
+        JsonSerializer.CreateDefault(BsonSettings).Serialize(writer, value);
         return ms.ToArray();
     }
 
     /// <summary>Deserializes a BSON byte array into <typeparamref name="T"/>.</summary>
     public static T? DeserializeBson<T>(byte[] data)
     {
+        ArgumentNullException.ThrowIfNull(data);
         using var ms = new MemoryStream(data);
         using var reader = new BsonDataReader(ms);
-        return JsonSerializer.CreateDefault(Default).Deserialize<T>(reader);
+        var result = JsonSerializer.CreateDefault(BsonSettings).Deserialize<T>(reader);
+        if (ms.Position != ms.Length)
+        {
+            throw new JsonSerializationException("BSON input must contain exactly one document.");
+        }
+
+        return result;
     }
 }

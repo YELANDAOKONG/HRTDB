@@ -44,8 +44,8 @@ internal static class TrackingConfiguration
             .OnDelete(DeleteBehavior.Restrict);
         lots.Property(l => l.Unit).HasConversion<string>();
         lots.Property(l => l.Entries).HasConversion(
-            entries => JsonConvert.SerializeObject(entries, HrtDbJsonSettings.Default),
-            json => JsonConvert.DeserializeObject<ImmutableList<StockEntry>>(json, HrtDbJsonSettings.Default)!);
+            entries => JsonConvert.SerializeObject(entries, HrtDbSerializationSettings.Default),
+            json => JsonConvert.DeserializeObject<ImmutableList<StockEntry>>(json, HrtDbSerializationSettings.Default)!);
         lots.HasIndex(l => new { l.MedicationId, l.ExpiresOn });
 
         var medicalEvents = builder.Entity<MedicalEvent>();

@@ -41,8 +41,8 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
                .HasMaxLength(4096);
 
         builder.Property(m => m.CompoundInfo).HasConversion(
-            value => JsonConvert.SerializeObject(value, HrtDbJsonSettings.Default),
-            json => JsonConvert.DeserializeObject<CompoundInfo>(json, HrtDbJsonSettings.Default));
+            value => JsonConvert.SerializeObject(value, HrtDbSerializationSettings.Default),
+            json => JsonConvert.DeserializeObject<CompoundInfo>(json, HrtDbSerializationSettings.Default));
 
         builder.HasMany<MedicationLogEntity>()
                .WithOne(l => l.Medication)

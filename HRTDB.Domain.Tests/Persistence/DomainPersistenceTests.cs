@@ -160,8 +160,8 @@ public sealed class DomainPersistenceTests
         product.GenericName = "Renamed product";
         var row = MedicationLogEntity.FromDomain(log);
 
-        Assert.Equal(JsonConvert.SerializeObject(log, HrtDbJsonSettings.Default),
-            JsonConvert.SerializeObject(row.ToDomain(), HrtDbJsonSettings.Default));
+        Assert.Equal(JsonConvert.SerializeObject(log, HrtDbSerializationSettings.Default),
+            JsonConvert.SerializeObject(row.ToDomain(), HrtDbSerializationSettings.Default));
         db.AddRange(profile, product, row);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();

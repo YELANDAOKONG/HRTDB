@@ -2,13 +2,13 @@
 
 **Status: Draft.** The current protocol version is `0.0.0.0`. Earlier forms of this draft are not compatibility targets; validate against the schema below, not just the version tuple.
 
-This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON and YAML represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
+This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, and BSON represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
-**Deferred: native binary containers.** A future revision will add a complete binary container format for both unencrypted snapshots and encrypted exports. This draft defines neither binary form. Plaintext snapshots and encrypted envelopes use JSON or YAML; the Base64 ciphertext in an encrypted envelope is not a standalone binary container.
+A JSON or YAML file contains exactly one root mapping encoded as UTF-8 without a byte order mark. A BSON file contains exactly one BSON document, with no leading or trailing bytes. The root BSON document uses the snapshot or encrypted-envelope shape defined below. For file names, `.json`, `.yaml`, and `.yml` identify JSON or YAML, and `.bson` identifies BSON. BSON strings use UTF-8 as defined by BSON. Reject duplicate BSON field names.
 
 ## Document format
 
-- Encode exactly one root mapping as UTF-8 without a byte order mark. Writers use LF line endings. The file uses either JSON or YAML throughout. The caller can specify the format; for a file, `.json`, `.yaml`, and `.yml` can identify it. Do not select an encryption format by trying to decrypt the same input as different formats.
+- Encode exactly one root value as JSON, YAML, or BSON. JSON and YAML use UTF-8 without a byte order mark; writers use LF line endings. BSON uses the single-document container described above. Use one format throughout a file. The caller can specify the format; for a file, `.json`, `.yaml`, `.yml`, or `.bson` can identify it. Do not select an encryption format by trying to decrypt the same input as different formats.
 - Member names are case-sensitive PascalCase strings. Mapping order has no meaning. Preserve the order of array elements, especially `InventoryLot.Entries`, whose order determines stock balances.
 - Every listed member is required unless marked `?`. Writers omit absent optional members; readers treat explicit `null` as absence only for optional members. Empty arrays, empty strings, zero, and `false` are values, not absence. A missing required value must not be supplied from a model constructor or default initializer.
 - Reject unknown members, unknown enum values, duplicate mapping keys, and values of the wrong type. Do not coerce strings to numbers or numbers to enums. A document must match exactly one root shape: the [snapshot](#snapshot) or the [encrypted envelope](#encrypted-envelope).
@@ -18,19 +18,19 @@ This specification defines a portable, lossless export of one HRTDB dataset. An 
 
 | Type | Representation |
 | --- | --- |
-| `String` | Unicode string. Preserve its value exactly; do not trim or normalize it. |
-| `Boolean` | `true` or `false`. |
-| `Int32` | Integer from −2,147,483,648 through 2,147,483,647, written without a fraction or exponent. |
-| `Int64` | Integer from −9,223,372,036,854,775,808 through 9,223,372,036,854,775,807, written as a number token without a fraction or exponent. Parse it exactly from the token, without passing through binary floating point. No current snapshot member uses this type. |
-| `Decimal` | Finite number representable as `±m × 10⁻ˢ`, where the unsigned magnitude `m` fits in 96 bits and the integer scale `s` is from 0 through 28. Preserve the numerical value, not its spelling or trailing zeros. Parse it directly from the number token, not through binary floating point. |
-| `Double` | Finite IEEE 754 binary64 number. Emit enough significant digits to round-trip the value; NaN and infinities are invalid. |
-| `Uuid` | Hyphenated hexadecimal UUID string in `8-4-4-4-12` form. Write lowercase; accept either hex case and compare by UUID value. |
+| `String` | Unicode string. Preserve its value exactly; do not trim or normalize. BSON string. |
+| `Boolean` | `true` or `false`; BSON Boolean. |
+| `Int32` | Integer from −2,147,483,648 through 2,147,483,647, written without a fraction or exponent in JSON/YAML; BSON `int32`. |
+| `Int64` | Integer from −9,223,372,036,854,775,808 through 9,223,372,036,854,775,807, written without a fraction or exponent in JSON/YAML; BSON `int64`. Parse exactly, without passing through binary floating point. No current snapshot member uses this type. |
+| `Decimal` | Finite number representable as `±m × 10⁻ˢ`, where unsigned magnitude `m` fits in 96 bits and integer scale `s` is from 0 through 28. Use a JSON/YAML number token, parsed directly without binary floating point. In BSON, use a string in invariant `G29` decimal format and parse it as a decimal; do not use BSON binary floating point. Preserve numerical value, not spelling or trailing zeros. |
+| `Double` | Finite IEEE 754 binary64 number. Emit enough significant digits to round-trip the value; NaN and infinities are invalid. BSON uses `double`. |
+| `Uuid` | Hyphenated hexadecimal UUID string in `8-4-4-4-12` form. Write lowercase; accept either hex case and compare by UUID value. BSON also uses a string, not a binary UUID subtype. |
 | `Date` | Gregorian date string, `YYYY-MM-DD`, with year 0001–9999 and no time or offset. |
 | `Time` | Time-of-day string, `HH:mm:ss.fffffff` (24-hour clock, exactly seven fractional digits, no offset). |
-| `DateTimeOffset` | Gregorian instant string `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, with one to seven fractional digits when present and seconds 00–59. Writers emit UTC with `Z`. Readers also accept `±HH:mm` within ±14 hours and normalize to UTC without changing the instant. Both the input time and its UTC equivalent must fall in years 0001–9999. |
-| `Bytes` | Canonical standard Base64 string (RFC 4648), with required padding where applicable, zero unused pad bits, and no whitespace. Reject noncanonical encodings. |
-| Enum name | String matching a token in [Enumerations](#enumerations), including case. |
-| `Type[]` | Array of non-null elements of the specified type. |
+| `DateTimeOffset` | Gregorian instant string `YYYY-MM-DDTHH:mm:ss.fffffffZ` in BSON; in JSON/YAML use `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, with one to seven fractional digits when present. Writers emit UTC with `Z`. JSON/YAML readers also accept `±HH:mm` within ±14 hours and normalize to UTC without changing the instant. Both the input time and its UTC equivalent must fall in years 0001–9999. |
+| `Bytes` | Canonical standard Base64 string (RFC 4648), with required padding where applicable, zero unused pad bits, and no whitespace in JSON/YAML. BSON uses the BSON binary type with generic subtype `0x00`. Reject noncanonical encodings. |
+| Enum name | String matching a token in [Enumerations](#enumerations), including case. BSON uses a string. |
+| `Type[]` | Array of non-null elements of the specified type; BSON uses an array. |
 
 Medication log, measurement, journal, and lab collection and report date/time pairs use the UTC date and time when the time is known. A date without a time remains date-only; do not infer midnight. `PlanDose.UtcTime`, recurrence weekdays, and the plan and dose recurrence dates are all interpreted in UTC. The snapshot does not store time zone identifiers.
 
@@ -174,13 +174,13 @@ PersonalPkModels: []
 
 ## Encrypted envelope
 
-Serialize the entire snapshot first, then encrypt its exact UTF-8 bytes. The outer envelope uses the same format (JSON or YAML) as the plaintext snapshot. It contains exactly the members below. All version and Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
+Serialize the entire snapshot first, then encrypt its exact bytes in the selected format: UTF-8 JSON/YAML text or one BSON document. The outer envelope uses the same format (JSON, YAML, or BSON) as the plaintext snapshot. It contains exactly the members below. All version and Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
 
 | Root member | Type and meaning |
 | --- | --- |
 | `KeyDerivation` | String, either `Argon2id` for a password or `HkdfSha512` for an external high-entropy key. |
-| `Salt` | `Bytes`; exactly 16 decoded bytes, generated independently for each export by a cryptographically secure random generator. |
-| `Ciphertext` | `Bytes`; authenticated encrypted snapshot with the byte layout below. |
+| `Salt` | `Bytes`; exactly 16 decoded bytes, generated independently for each export by a cryptographically secure random generator. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`. |
+| `Ciphertext` | `Bytes`; authenticated encrypted snapshot with the byte layout below. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`. |
 
 ### Key derivation
 
@@ -200,27 +200,27 @@ Aad = ASCII("HRTDB DATA\n") || ASCII(Format) || ASCII("\n")
       || ASCII(KeyDerivation) || ASCII("\n") || SaltBytes
 ```
 
-`HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json` or `Yaml`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text. There is no trailing delimiter after `SaltBytes`. This binds the outer format, key derivation method, and salt without depending on mapping order or serialized header whitespace.
+`HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json`, `Yaml`, or `Bson`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text or BSON encoding. There is no trailing delimiter after `SaltBytes`. This binds the outer format, key derivation method, and salt without depending on mapping order or serialized header whitespace.
 
 1. Generate independent random nonces for each encryption: 16 bytes for Twofish-EAX and 12 bytes for AES-GCM. Use 16-byte authentication tags for both layers.
 2. Encrypt the snapshot with Twofish-256-EAX (inner key, EAX nonce, `Aad`). The inner result is `EaxCiphertext || EaxTag`.
 3. Encrypt `EaxNonce || EaxCiphertext || EaxTag` with AES-256-GCM (outer key, GCM nonce, `Aad`). The outer result is `GcmCiphertext || GcmTag`.
-4. Store `Base64(GcmNonce || GcmCiphertext || GcmTag)` in `Ciphertext`. There are 60 bytes of overhead before Base64 encoding. The EAX nonce and tag are inside the outer ciphertext; they are not separate envelope fields.
+4. Store `GcmNonce || GcmCiphertext || GcmTag` in `Ciphertext`. JSON/YAML use its canonical Base64 encoding; BSON stores those bytes directly with binary subtype `0x00`. There are 60 bytes of overhead before Base64 encoding. The EAX nonce and tag are inside the outer ciphertext; they are not separate envelope fields.
 
-To read, validate the envelope, Base64-decode the binary members, and reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, and then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
+To read, validate the envelope and decode its binary members according to the selected format. Reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
 
 Twofish-EAX and AES-GCM operations must use established cryptographic libraries and the exact parameters above. The HRTDB `LayeredEncryption` primitive implements this byte layout and accepts `Aad` as application input. The library's XTS data-unit primitive is not an export format.
 
 ## Conformance checks
 
-- JSON and YAML for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
+- JSON, YAML, and BSON for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
 - Check a multi-profile snapshot with shared and custom lab markers, both forms of direct administration, a linked inventory lot without a batch number, and a UTC recurrence. Reject cross-profile references, a lot for a different medication, and a direct log missing its snapshot. Verify that an offset-bearing timestamp normalizes to the same instant and that a date-only record stays date-only.
 - Missing required members, duplicate keys or IDs, dangling typed references, unknown members or enum tokens, and unsupported version tuples are rejected without substituting defaults.
-- Test both credential modes in both formats. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
+- Test both credential modes in JSON, YAML, and BSON. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
 - Do not log exported records, attachment contents, credentials, keys, or decrypted bytes. Bound input and allocation sizes before processing untrusted files; an implementation that cannot handle a file must reject it rather than silently truncate the export.
 
 ## Repository references
 
-- [Domain models](../HRTDB.Domain/Models/), [enumerations](../HRTDB.Domain/Enums/), and [JSON serializer settings](../HRTDB.Domain/HrtDbJsonSettings.cs) describe the source model and its existing serialization behavior. The wire rules in this document are stricter than the generic serializer defaults.
+- [Domain models](../HRTDB.Domain/Models/), [enumerations](../HRTDB.Domain/Enums/), and [serialization settings](../HRTDB.Domain/HrtDbSerializationSettings.cs) describe the source model and its existing serialization behavior. The wire rules in this document are stricter than the generic serializer defaults.
 - [Persistence mappings](../HRTDB.Entities/Configurations/) describe how tracked records are stored; the protocol is not a copy of the SQL tables.
 - [Layered encryption](../HRTDB.Cryptography/Algorithms/LayeredEncryption.cs), [password derivation](../HRTDB.Cryptography/Algorithms/PasswordKeyDerivation.cs), and [entropy derivation](../HRTDB.Cryptography/Algorithms/EntropyKeyDerivation.cs) are the corresponding HRTDB primitives, not required dependencies for interoperable implementations.

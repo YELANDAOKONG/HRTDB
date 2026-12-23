@@ -16,13 +16,13 @@ public sealed class ModelTimeTests
         const string json = """
             {"Date":"2026-12-23","CreatedAt":"2026-12-24T01:30:00.0000001+08:00","DeferredUntil":"2026-12-23T23:55:00-05:00"}
             """;
-        var log = Assert.IsType<MedicationLog>(JsonConvert.DeserializeObject<MedicationLog>(json, HrtDbJsonSettings.Default));
+        var log = Assert.IsType<MedicationLog>(JsonConvert.DeserializeObject<MedicationLog>(json, HrtDbSerializationSettings.Default));
 
         Assert.True(log.CreatedAt.EqualsExact(new DateTimeOffset(2026, 12, 23, 17, 30, 0, TimeSpan.Zero).AddTicks(1)));
         Assert.True(log.DeferredUntil!.Value.EqualsExact(new DateTimeOffset(2026, 12, 24, 4, 55, 0, TimeSpan.Zero)));
         Assert.Null(log.ScheduledAt);
         Assert.Null(log.Time);
-        var serialized = JsonConvert.SerializeObject(log, HrtDbJsonSettings.Default);
+        var serialized = JsonConvert.SerializeObject(log, HrtDbSerializationSettings.Default);
         Assert.Contains("2026-12-23T17:30:00.0000001+00:00", serialized);
         Assert.DoesNotContain("TimeZoneId", serialized);
     }
@@ -30,14 +30,39 @@ public sealed class ModelTimeTests
     [Fact]
     public void DeserializeBson_OffsetBearingInstantAndDateOnly_RoundTripSeparately()
     {
-        var utc = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero).AddMilliseconds(125);
-        var log = new MedicationLog { Date = new DateOnly(2026, 12, 23), CreatedAt = utc.ToOffset(TimeSpan.FromHours(-5)) };
+        var instant = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero).AddTicks(1);
+        var id = Guid.Parse("d94174fb-6ea4-4eb1-9b7f-f0fa669802d3");
+        var log = new MedicationLog
+        {
+            Id = id,
+            Date = new DateOnly(2026, 12, 23),
+            CreatedAt = instant.ToOffset(TimeSpan.FromHours(-5)),
+            DeferredUntil = instant,
+            Dose = 0.1234567890123456789012345678m,
+            Time = new TimeOnly(8, 30).Add(TimeSpan.FromTicks(1)),
+        };
 
-        var result = Assert.IsType<MedicationLog>(HrtDbJsonSettings.DeserializeBson<MedicationLog>(HrtDbJsonSettings.SerializeBson(log)));
+        var bson = HrtDbSerializationSettings.SerializeBson(log);
+        var result = Assert.IsType<MedicationLog>(HrtDbSerializationSettings.DeserializeBson<MedicationLog>(bson));
 
-        Assert.True(result.CreatedAt.EqualsExact(utc));
+        Assert.Equal(id, result.Id);
+        Assert.True(result.CreatedAt.EqualsExact(instant));
         Assert.Equal(log.Date, result.Date);
-        Assert.Null(result.Time);
+        Assert.Equal(log.Time, result.Time);
+        Assert.Equal(log.DeferredUntil, result.DeferredUntil);
+        Assert.Equal(log.Dose, result.Dose);
+    }
+
+    [Fact]
+    public void DeserializeBson_TrailingBytes_AreRejected()
+    {
+        var bson = HrtDbSerializationSettings.SerializeBson(new GeneralVersion());
+        byte[] invalidBson = [.. bson, 0];
+
+        Assert.Throws<JsonSerializationException>(() =>
+        {
+            HrtDbSerializationSettings.DeserializeBson<GeneralVersion>(invalidBson);
+        });
     }
 
     [Fact]
@@ -55,7 +80,7 @@ public sealed class ModelTimeTests
                 CollectionTime = new TimeOnly(8, 30),
             };
 
-            var json = JObject.Parse(JsonConvert.SerializeObject(report, HrtDbJsonSettings.Default));
+            var json = JObject.Parse(JsonConvert.SerializeObject(report, HrtDbSerializationSettings.Default));
 
             Assert.Equal("2026-12-24", (string?)json[nameof(LabReport.CollectionDate)]);
             Assert.Equal("2026-12-25", (string?)json[nameof(LabReport.ReportDate)]);
