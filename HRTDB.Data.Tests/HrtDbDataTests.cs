@@ -1,0 +1,205 @@
+using System.Security.Cryptography;
+
+using HRTDB.Data;
+using HRTDB.Data.Enums;
+using HRTDB.Data.Models;
+using HRTDB.Domain.Enums;
+using HRTDB.Domain.Models;
+
+namespace HRTDB.Data.Tests;
+
+public sealed class HrtDbDataTests
+{
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_EmptySnapshot_RoundTrips(DataFormat format)
+    {
+        var snapshot = new DataSnapshot();
+
+        var data = HrtDbData.Export(snapshot, format);
+        var result = HrtDbData.Import(data, format);
+
+        Assert.False(HrtDbData.IsEncrypted(data, format));
+        Assert.Equal(snapshot.GeneralVersion, result.GeneralVersion);
+        Assert.Empty(result.Profiles);
+        Assert.Equal(snapshot.GeneralVersion, HrtDbData.ReadVersion(data, format));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_ProfileWithUtcMetadata_RoundTrips(DataFormat format)
+    {
+        var profileId = Guid.NewGuid();
+        var snapshot = new DataSnapshot
+        {
+            Profiles =
+            [
+                new Profile
+                {
+                    Id = profileId,
+                    CreatedAt = new DateTimeOffset(2026, 12, 24, 1, 2, 3, TimeSpan.FromHours(8)).AddTicks(1),
+                    UpdatedAt = new DateTimeOffset(2026, 12, 24, 2, 3, 4, TimeSpan.Zero),
+                    DisplayName = "Test profile",
+                    DateOfBirth = new DateOnly(1990, 1, 2),
+                },
+            ],
+        };
+
+        var data = HrtDbData.Export(snapshot, format);
+        var result = HrtDbData.Import(data, format);
+
+        var profile = Assert.Single(result.Profiles);
+        Assert.Equal(profileId, profile.Id);
+        Assert.Equal(snapshot.Profiles[0].DateOfBirth, profile.DateOfBirth);
+        Assert.True(profile.CreatedAt.EqualsExact(snapshot.Profiles[0].CreatedAt));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_GeneralVersion_PreservesMetadataAndComparesComponentsOnly(DataFormat format)
+    {
+        var snapshot = new DataSnapshot
+        {
+            GeneralVersion = new GeneralVersion
+            {
+                Type = VersionType.Release,
+                Tag = "release",
+                Hash = "hash",
+                Build = "build",
+                Comment = "comment",
+            },
+        };
+
+        var data = HrtDbData.Export(snapshot, format);
+        if (format == DataFormat.Json)
+        {
+            var json = System.Text.Encoding.UTF8.GetString(data);
+            Assert.Contains("\"GeneralVersion\":{\"Major\":0,\"Minor\":0,\"Patch\":0,\"Revision\":0,\"Type\":\"Release\",\"Tag\":\"release\",\"Hash\":\"hash\",\"Build\":\"build\",\"Comment\":\"comment\"}", json);
+        }
+
+        var result = HrtDbData.Import(data, format);
+        Assert.Equal(VersionType.Release, result.GeneralVersion.Type);
+        Assert.Equal("release", result.GeneralVersion.Tag);
+        Assert.Equal("hash", result.GeneralVersion.Hash);
+        Assert.Equal("build", result.GeneralVersion.Build);
+        Assert.Equal("comment", result.GeneralVersion.Comment);
+        Assert.Equal(snapshot.GeneralVersion, result.GeneralVersion);
+        Assert.Equal(0, snapshot.GeneralVersion.CompareTo(result.GeneralVersion));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_DirectAdministrationAndAttachment_PreservesNestedValues(DataFormat format)
+    {
+        var profileId = Guid.NewGuid();
+        var journal = new JournalRecord
+        {
+            Id = Guid.NewGuid(),
+            ProfileId = profileId,
+            Date = new DateOnly(2026, 12, 24),
+            Content = "Journal entry",
+        };
+        var log = new MedicationLog
+        {
+            Id = Guid.NewGuid(),
+            ProfileId = profileId,
+            Date = new DateOnly(2026, 12, 24),
+            EventType = MedicationEventType.Administration,
+            Status = MedicationStatus.Completed,
+            Route = RouteOfAdministration.Oral,
+            Dose = null,
+            DoseUnit = null,
+        };
+        log.CaptureDirectDose([new IngredientAmount("Estradiol", "E2", 1.234567890123456789m)]);
+
+        var snapshot = new DataSnapshot
+        {
+            Profiles = [new Profile { Id = profileId }],
+            MedicationLogs = [log],
+            JournalRecords = [journal],
+            Attachments =
+            [
+                new Attachment
+                {
+                    Id = Guid.NewGuid(),
+                    JournalRecordId = journal.Id,
+                    FileName = "sample.bin",
+                    ContentType = "application/octet-stream",
+                    Content = [1, 2, 3, 255],
+                },
+            ],
+        };
+
+        var result = HrtDbData.Import(HrtDbData.Export(snapshot, format), format);
+
+        var expectedSnapshot = snapshot.MedicationLogs[0].Snapshot!;
+        var actualSnapshot = result.MedicationLogs[0].Snapshot!;
+        Assert.Equal(expectedSnapshot.GenericName, actualSnapshot.GenericName);
+        Assert.Equal(expectedSnapshot.SubstanceCode, actualSnapshot.SubstanceCode);
+        Assert.Equal(expectedSnapshot.Ingredients[0].CompoundMassMg, actualSnapshot.Ingredients[0].CompoundMassMg);
+        Assert.Equal(expectedSnapshot.Ingredients[0].ActiveEquivalentMg, actualSnapshot.Ingredients[0].ActiveEquivalentMg);
+        Assert.Equal(expectedSnapshot.Ingredients[0].Conversion, actualSnapshot.Ingredients[0].Conversion);
+        Assert.Equal([1, 2, 3, 255], result.Attachments[0].Content);
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_PasswordEncryptedSnapshot_RoundTrips(DataFormat format)
+    {
+        var credentials = DataEncryptionCredentials.FromPassword("test password");
+        var data = HrtDbData.Export(new DataSnapshot(), format, credentials);
+
+        var result = HrtDbData.Import(data, format, credentials);
+
+        Assert.True(HrtDbData.IsEncrypted(data, format));
+        Assert.Equal(new GeneralVersion(), result.GeneralVersion);
+        Assert.Equal(new GeneralVersion(), HrtDbData.ReadVersion(data, format, credentials));
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Import(data, format));
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Import(data, format,
+            DataEncryptionCredentials.FromPassword("wrong password")));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    public void ExportImport_ExternalKeyEncryptedSnapshot_RoundTrips(DataFormat format)
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var credentials = DataEncryptionCredentials.FromKey(key);
+        var data = HrtDbData.Export(new DataSnapshot(), format, credentials);
+
+        var result = HrtDbData.Import(data, format, credentials);
+
+        Assert.True(HrtDbData.IsEncrypted(data, format));
+        Assert.Empty(result.Medications);
+    }
+
+    [Fact]
+    public void Import_UnknownMember_IsRejected()
+    {
+        var data = "{\"GeneralVersion\":{\"Major\":0,\"Minor\":0,\"Patch\":0,\"Revision\":0},\"Profiles\":[],\"Medications\":[],\"MedicationLogs\":[],\"MedicationPlans\":[],\"InventoryLots\":[],\"LabMarkers\":[],\"LabReports\":[],\"BodyMeasurementRecords\":[],\"GeneralMeasurementRecords\":[],\"JournalRecords\":[],\"MedicalEvents\":[],\"SymptomDefinitions\":[],\"SymptomRecords\":[],\"Attachments\":[],\"PersonalPkModels\":[],\"Unknown\":true}"u8.ToArray();
+
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Import(data, DataFormat.Json));
+    }
+
+    [Fact]
+    public void Import_UnsupportedVersion_IsRejected()
+    {
+        var data = HrtDbData.Export(new DataSnapshot(), DataFormat.Json);
+        var invalid = System.Text.Encoding.UTF8.GetString(data).Replace("\"Major\":0", "\"Major\":1", StringComparison.Ordinal);
+
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Import(
+            System.Text.Encoding.UTF8.GetBytes(invalid), DataFormat.Json));
+    }
+}

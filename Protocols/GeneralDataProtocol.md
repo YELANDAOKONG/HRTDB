@@ -59,7 +59,7 @@ An export contains all records in the dataset, including archived records and bo
 
 ### GeneralVersion
 
-`GeneralVersion` is a mapping containing exactly `Major`, `Minor`, `Patch`, and `Revision`, each a non-negative `Int32`. Write all four members as integers, not a dotted string. For this draft, all four integers are zero. Readers must accept only tuples they explicitly support. Equality uses all four components; ordering, if needed, is lexicographic in the order listed. `Type`, `Tag`, `Hash`, `Build`, and `Comment` from the Domain version model are not part of the wire shape or compatibility check. `PersonalPkModel.ModelVersion` and `PersonalPkModel.Revision` identify a model, not the export protocol.
+`GeneralVersion` is the complete Domain version object. It contains `Major`, `Minor`, `Patch`, and `Revision` as non-negative `Int32` members, `Type` as a `VersionType` enum name, and the nullable `Tag`, `Hash`, `Build`, and `Comment` string members. Write the four numeric members as integers, not a dotted string. For this draft, all four integers are zero. Readers must accept only tuples they explicitly support. Equality, ordering, and compatibility checks use only `Major`, `Minor`, `Patch`, and `Revision`; metadata does not affect them. `PersonalPkModel.ModelVersion` and `PersonalPkModel.Revision` identify a model, not the export protocol.
 
 ### Domain records
 
@@ -136,6 +136,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `MedicationStatus` | `Completed`, `Missed`, `Skipped`, `Deferred`, `Cancelled` |
 | `RouteOfAdministration` | `Oral`, `Sublingual`, `Buccal`, `TransdermalPatch`, `TransdermalGel`, `IntramuscularInjection`, `SubcutaneousInjection`, `Vaginal`, `Rectal`, `Intranasal`, `Implant`, `UnspecifiedInjection` |
 | `StockAction` | `Receipt`, `Use`, `Loss`, `Recount` |
+| `VersionType` | `Unknown`, `Release`, `Stable`, `Preview`, `Beta`, `Alpha`, `Canary`, `Nightly`, `Dev`, `Debug`, `Local` |
 
 ### Example: empty snapshot
 
@@ -143,7 +144,7 @@ JSON:
 
 ```json
 {
-  "GeneralVersion": {"Major": 0, "Minor": 0, "Patch": 0, "Revision": 0},
+  "GeneralVersion": {"Major": 0, "Minor": 0, "Patch": 0, "Revision": 0, "Type": "Unknown", "Tag": null, "Hash": null, "Build": null, "Comment": null},
   "Profiles": [], "Medications": [], "MedicationLogs": [], "MedicationPlans": [],
   "InventoryLots": [], "LabMarkers": [], "LabReports": [], "BodyMeasurementRecords": [],
   "GeneralMeasurementRecords": [], "JournalRecords": [], "MedicalEvents": [],
@@ -154,7 +155,7 @@ JSON:
 YAML:
 
 ```yaml
-GeneralVersion: {Major: 0, Minor: 0, Patch: 0, Revision: 0}
+GeneralVersion: {Major: 0, Minor: 0, Patch: 0, Revision: 0, Type: "Unknown", Tag: null, Hash: null, Build: null, Comment: null}
 Profiles: []
 Medications: []
 MedicationLogs: []

@@ -73,24 +73,60 @@ public static class HrtDbSerializationSettings
     /// <summary>Serializes <paramref name="value"/> to a BSON byte array.</summary>
     public static byte[] SerializeBson<T>(T value)
     {
+        return SerializeBson(value, BsonSettings);
+    }
+
+    /// <summary>Serializes a BSON document with additional converters for an adapter-specific wire shape.</summary>
+    public static byte[] SerializeBson<T>(T value, params JsonConverter[] additionalConverters)
+    {
+        ArgumentNullException.ThrowIfNull(additionalConverters);
+        var settings = BuildBsonSettings(additionalConverters);
+        return SerializeBson(value, settings);
+    }
+
+    private static byte[] SerializeBson<T>(T value, JsonSerializerSettings settings)
+    {
         using var ms = new MemoryStream();
         using var writer = new BsonDataWriter(ms);
-        JsonSerializer.CreateDefault(BsonSettings).Serialize(writer, value);
+        JsonSerializer.CreateDefault(settings).Serialize(writer, value);
         return ms.ToArray();
     }
 
     /// <summary>Deserializes a BSON byte array into <typeparamref name="T"/>.</summary>
     public static T? DeserializeBson<T>(byte[] data)
     {
+        return DeserializeBson<T>(data, BsonSettings);
+    }
+
+    /// <summary>Deserializes a BSON document with additional converters for an adapter-specific wire shape.</summary>
+    public static T? DeserializeBson<T>(byte[] data, params JsonConverter[] additionalConverters)
+    {
+        ArgumentNullException.ThrowIfNull(additionalConverters);
+        return DeserializeBson<T>(data, BuildBsonSettings(additionalConverters));
+    }
+
+    private static T? DeserializeBson<T>(byte[] data, JsonSerializerSettings settings)
+    {
         ArgumentNullException.ThrowIfNull(data);
         using var ms = new MemoryStream(data);
         using var reader = new BsonDataReader(ms);
-        var result = JsonSerializer.CreateDefault(BsonSettings).Deserialize<T>(reader);
+        var result = JsonSerializer.CreateDefault(settings).Deserialize<T>(reader);
         if (ms.Position != ms.Length)
         {
             throw new JsonSerializationException("BSON input must contain exactly one document.");
         }
 
         return result;
+    }
+
+    private static JsonSerializerSettings BuildBsonSettings(IEnumerable<JsonConverter> additionalConverters)
+    {
+        var settings = BuildBsonSettings();
+        foreach (var converter in additionalConverters.Reverse())
+        {
+            settings.Converters.Insert(0, converter);
+        }
+
+        return settings;
     }
 }
