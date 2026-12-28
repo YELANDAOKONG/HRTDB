@@ -85,7 +85,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `Attachment` | `LabReportId: Uuid?`, `MedicationId: Uuid?`, `MedicalEventId: Uuid?`, `JournalRecordId: Uuid?`, `FileName: String`, `ContentType: String`, `Content: Bytes` |
 | `PersonalPkModel` | `ProfileId: Uuid`, `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `MarkerId: Uuid`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
 | `PkParameter` | `ModelId: Uuid`, `Name: String`, `Value: Decimal`, `Unit: String` |
-| `PkObservation` | `ModelId: Uuid`, `LabItemId: Uuid`, `CollectedAt: DateTimeOffset`, `Observed: Decimal`, `Predicted: Decimal`, `Unit: String` |
+| `PkObservation` | `ModelId: Uuid`, `LabItemId: Uuid`, `CollectedAt: DateTimeOffset`, `Observed: Decimal`, `Predicted: Decimal`, `Unit: String`, `Residual: Decimal` |
 
 | Nested value | Members |
 | --- | --- |
@@ -105,7 +105,8 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 - A `PlanDose` uses a positive `Quantity` and an `IntervalDays` of at least one. Recurrence counts UTC days from `EffectiveFrom`, or `MedicationPlan.StartsOn` if absent, and applies any `Weekdays` filter. An empty `Weekdays` array applies no weekday filter. Plan and dose end dates are inclusive.
 - An attachment has exactly one non-null parent reference, to the indicated lab report, medication, medical event, or journal record. It inherits that parent's profile. Its `Content` is the non-empty original byte sequence; preserve `FileName` and `ContentType`. A filename is metadata, not a path. Do not fetch or execute referenced content.
 - Export original lab result and unit text alongside any numeric readings. A censored or qualitative value is not necessarily a number. `ProductCode` is optional catalog metadata, not a reference to a catalog entry; `BatchNumber` is optional inventory lot metadata, not a substitute for a lot ID.
-- The static medication catalog, generated `ScheduledDose` values, `InventoryLot.Remaining`, `InventoryLot.IsLow`, and `PkObservation.Residual` are not exported. Built-in `LabMarker` records are exported as data, not regenerated from the library on read.
+- Every `PkObservation` must include `Residual`, including when it is zero. Writers compute it as `Observed - Predicted` in the same unit using the values recorded at fit time. Readers require a valid `Decimal` in the selected format and recompute the residual from those two values. A different numeric value on the wire does not override the computed result.
+- The static medication catalog, generated `ScheduledDose` values, `InventoryLot.Remaining`, and `InventoryLot.IsLow` are not exported. Built-in `LabMarker` records are exported as data, not regenerated from the library on read.
 
 ### Medication logs and snapshots
 
@@ -216,6 +217,7 @@ Twofish-EAX and AES-GCM operations must use established cryptographic libraries 
 
 - JSON, YAML, and BSON for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
 - Check a multi-profile snapshot with shared and custom lab markers, both forms of direct administration, a linked inventory lot without a batch number, and a UTC recurrence. Reject cross-profile references, a lot for a different medication, and a direct log missing its snapshot. Verify that an offset-bearing timestamp normalizes to the same instant and that a date-only record stays date-only.
+- For an observation with `Observed = 37` and `Predicted = 36`, verify that writers emit `Residual = 1`. Reject a missing, null, or incorrectly typed residual. If the input contains a valid decimal value of 2 instead, the reconstructed residual is still 1.
 - Missing required members, duplicate keys or IDs, dangling typed references, unknown members or enum tokens, and unsupported version tuples are rejected without substituting defaults.
 - Test both credential modes in JSON, YAML, and BSON. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
 - Do not log exported records, attachment contents, credentials, keys, or decrypted bytes. Bound input and allocation sizes before processing untrusted files; an implementation that cannot handle a file must reject it rather than silently truncate the export.
