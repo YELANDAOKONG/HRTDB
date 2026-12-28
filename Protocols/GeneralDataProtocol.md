@@ -67,7 +67,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 
 | Tracked record | Additional members |
 | --- | --- |
-| `Profile` | `DisplayName: String?`, `DateOfBirth: Date?`, `Agab: BiologicalSex?`, `HrtType: HrtType?`, `HrtStartDate: Date?`, `Notes: String?` |
+| `Profile` | `DisplayName: String?`, `DateOfBirth: Date?`, `Agab: BiologicalSex?`, `HrtType: HrtType?`, `HrtStartDate: Date?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Notes: String?` |
 | `Medication` | `ProfileId: Uuid`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `PatchReleaseMcgPerDay: Decimal?`, `Category: MedicationCategory`, `CommonRoutes: RouteOfAdministration[]`, `IsCompounded: Boolean`, `CompoundInfo: CompoundInfo?`, `Notes: String?` |
 | `MedicationLog` | `ProfileId: Uuid`, `MedicationId: Uuid?`, `InventoryLotId: Uuid?`, `Date: Date`, `Time: Time?`, `IsTimestampEstimated: Boolean`, `EventType: MedicationEventType`, `StartEventId: Uuid?`, `AdministrationSite: String?`, `GelAreaCm2: Decimal?`, `GelWashAfterHours: Decimal?`, `SublingualDurationMinutes: Decimal?`, `PatchReleaseMcgPerDay: Decimal?`, `PlannedWearHours: Decimal?`, `Status: MedicationStatus`, `PlanDoseId: Uuid?`, `ScheduledAt: DateTimeOffset?`, `DeferredUntil: DateTimeOffset?`, `ScheduledDose: Decimal?`, `ScheduledDoseUnit: MedicationDoseUnit?`, `Snapshot: DoseSnapshot?`, `SourceApp: String?`, `ExternalId: String?`, `Dose: Decimal?`, `DoseUnit: MedicationDoseUnit?`, `IsDoseEstimated: Boolean`, `IsDoseUnknown: Boolean`, `Route: RouteOfAdministration`, `Notes: String?` |
 | `MedicationPlan` | `ProfileId: Uuid`, `Name: String`, `StartsOn: Date`, `EndsOn: Date?`, `Doses: PlanDose[]` |
@@ -97,6 +97,8 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `StockEntry` | `Id: Uuid`, `RecordedAt: DateTimeOffset`, `Action: StockAction`, `Quantity: Decimal`, `Notes: String?` |
 
 ### Relationships and preservation
+
+- Profile height and weight are independent of dated body measurement records. Each profile value must be positive and supplied together with its corresponding unit, or both must be absent. Adding, editing or removing a measurement does not implicitly change a profile value.
 
 - Each tracked record appears once, with IDs unique within its record type across the snapshot. A `StockEntry.Id` is unique within its lot. References resolve by ID and target type inside the same snapshot, including references to archived records; their declaration order is irrelevant.
 - A present `ProfileId` must be non-zero and refer to a `Profile`. References between profile-owned records must stay within that profile. Built-in lab markers (`IsBuiltIn: true`) have no `ProfileId` and are shared; custom markers require a `ProfileId` and may be referenced only within that profile.

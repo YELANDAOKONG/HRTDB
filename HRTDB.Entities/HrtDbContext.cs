@@ -261,6 +261,10 @@ public sealed class HrtDbContext : DbContext
                     if (point.CollectedAt == default)
                         throw new ArgumentException("A fit observation requires a collection time.");
                     break;
+                case Profile profile when profile.Height is <= 0 || profile.Weight is <= 0 ||
+                    profile.Height.HasValue != profile.HeightUnit.HasValue ||
+                    profile.Weight.HasValue != profile.WeightUnit.HasValue:
+                    throw new ArgumentException("Profile measurements require positive values and matching units.", nameof(profile));
                 case BodyMeasurementRecord body:
                     decimal?[] sizes = [body.Bust, body.Underbust, body.Waist, body.Hips];
                     if (sizes.Any(v => v.HasValue) != body.CircumferenceUnit.HasValue ||

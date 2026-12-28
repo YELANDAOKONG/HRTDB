@@ -26,6 +26,14 @@ public class Profile : TrackedRecord
     /// </summary>
     public DateOnly? HrtStartDate { get; set; }
 
+    public decimal? Height { get; set; }
+
+    public LengthUnit? HeightUnit { get; set; }
+
+    public decimal? Weight { get; set; }
+
+    public MassUnit? WeightUnit { get; set; }
+
     /// <summary>Optional free-text notes about this profile.</summary>
     public string? Notes { get; set; }
 }

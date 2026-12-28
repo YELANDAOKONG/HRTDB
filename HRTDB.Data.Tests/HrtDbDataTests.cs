@@ -44,6 +44,10 @@ public sealed class HrtDbDataTests
                     CreatedAt = new DateTimeOffset(2026, 12, 24, 1, 2, 3, TimeSpan.FromHours(8)).AddTicks(1),
                     UpdatedAt = new DateTimeOffset(2026, 12, 24, 2, 3, 4, TimeSpan.Zero),
                     DisplayName = "Test profile",
+                    Height = 170.5m,
+                    HeightUnit = LengthUnit.Centimeter,
+                    Weight = 140.25m,
+                    WeightUnit = MassUnit.Pound,
                     DateOfBirth = new DateOnly(1990, 1, 2),
                 },
             ],
@@ -54,6 +58,10 @@ public sealed class HrtDbDataTests
 
         var profile = Assert.Single(result.Profiles);
         Assert.Equal(profileId, profile.Id);
+        Assert.Equal(170.5m, profile.Height);
+        Assert.Equal(LengthUnit.Centimeter, profile.HeightUnit);
+        Assert.Equal(140.25m, profile.Weight);
+        Assert.Equal(MassUnit.Pound, profile.WeightUnit);
         Assert.Equal(snapshot.Profiles[0].DateOfBirth, profile.DateOfBirth);
         Assert.True(profile.CreatedAt.EqualsExact(snapshot.Profiles[0].CreatedAt));
     }

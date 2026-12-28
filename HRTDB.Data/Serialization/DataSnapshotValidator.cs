@@ -16,6 +16,16 @@ internal static class DataSnapshotValidator
         }
 
         var profiles = Index(snapshot.Profiles, nameof(snapshot.Profiles));
+        foreach (var profile in snapshot.Profiles)
+        {
+            if (profile.Height is <= 0 || profile.Weight is <= 0 ||
+                profile.Height.HasValue != profile.HeightUnit.HasValue ||
+                profile.Weight.HasValue != profile.WeightUnit.HasValue)
+            {
+                throw new InvalidDataException("Profile measurements require positive values and matching units.");
+            }
+        }
+
         var medications = Index(snapshot.Medications, nameof(snapshot.Medications));
         var plans = Index(snapshot.MedicationPlans, nameof(snapshot.MedicationPlans));
         var lots = Index(snapshot.InventoryLots, nameof(snapshot.InventoryLots));

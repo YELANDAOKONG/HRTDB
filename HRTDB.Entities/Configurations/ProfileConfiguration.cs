@@ -24,6 +24,20 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
                .HasConversion<string>()
                .HasMaxLength(64);
 
+        builder.Property(p => p.Height)
+               .HasPrecision(8, 2);
+
+        builder.Property(p => p.HeightUnit)
+               .HasConversion<string>()
+               .HasMaxLength(64);
+
+        builder.Property(p => p.Weight)
+               .HasPrecision(8, 2);
+
+        builder.Property(p => p.WeightUnit)
+               .HasConversion<string>()
+               .HasMaxLength(64);
+
         builder.Property(p => p.Notes)
                .HasMaxLength(4096);
     }
