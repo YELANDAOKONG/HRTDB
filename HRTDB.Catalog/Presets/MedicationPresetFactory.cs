@@ -35,6 +35,19 @@ internal static class MedicationPresetFactory
         Create(code, substanceCode, brand, "Injection solution", route, MedicationDoseUnit.Ml, mgPerMl,
             market, label, aliases, package: new CompoundInfo { ContainerVolumeMl = containerVolumeMl });
 
+    private static PreparationForm? Classify(string form) => form switch
+    {
+        "Injection solution" => PreparationForm.Solution,
+        "Injection suspension" => PreparationForm.Suspension,
+        "Powder for injection suspension" => PreparationForm.PowderForSuspension,
+        "Gel" => PreparationForm.Gel,
+        "Patch" => PreparationForm.Patch,
+        "Implant" => PreparationForm.Implant,
+        "Tablet" => PreparationForm.Tablet,
+        "Capsule" => PreparationForm.Capsule,
+        _ => null,
+    };
+
     internal static MedicationPreset Create(string code, string substanceCode, string brand, string dosageForm,
         RouteOfAdministration route, MedicationDoseUnit unit, decimal strength, string market, string label,
         ImmutableArray<string> aliases, bool isPercent = false, CompoundInfo? package = null,
@@ -43,6 +56,8 @@ internal static class MedicationPresetFactory
         var substance = GetSubstance(substanceCode);
         var formulation = (package ?? new CompoundInfo()) with
         {
+            Form = package?.Form ?? Classify(dosageForm),
+            Vehicle = package?.Vehicle ?? (code == "depo-estradiol-5-mg-per-ml" ? VehicleType.Oil : null),
             Ingredients = [new ActiveIngredient(substance.Name, substance.Code, strength, unit, isPercent)]
         };
         formulation.Validate();
@@ -58,6 +73,7 @@ internal static class MedicationPresetFactory
     {
         var formulation = new CompoundInfo
         {
+            Form = Classify(dosageForm),
             Ingredients = [.. components.Select(component =>
             {
                 var substance = GetSubstance(component.SubstanceCode);

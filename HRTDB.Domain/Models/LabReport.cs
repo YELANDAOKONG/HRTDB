@@ -1,3 +1,5 @@
+using HRTDB.Domain.Enums;
+
 namespace HRTDB.Domain.Models;
 
 /// <summary>
@@ -17,6 +19,14 @@ public class LabReport : TrackedRecord
     /// <summary>UTC report issue time, or null when no time was recorded.</summary>
     public TimeOnly? ReportTime { get; set; }
     public string? Specimen { get; set; }
+    public RecordSourceKind? SourceKind { get; set; }
+    public string? OtherSource { get; set; }
+    public bool HasValidSource() => (SourceKind is null || Enum.IsDefined(SourceKind.Value)) &&
+        (SourceKind == RecordSourceKind.Other ? !string.IsNullOrWhiteSpace(OtherSource) : OtherSource is null);
+
+    public string? Location { get; set; }
+    public string? AssayMethod { get; set; }
+    public string? SourceText { get; set; }
     public string? SourceApp { get; set; }
     public string? ExternalId { get; set; }
 

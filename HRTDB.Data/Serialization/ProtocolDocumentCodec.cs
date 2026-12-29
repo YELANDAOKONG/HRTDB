@@ -316,6 +316,7 @@ internal static class ProtocolDocumentCodec
             JTokenType.String => JsonConvert.ToString(token.Value<string>()),
             JTokenType.Bytes => JsonConvert.ToString(Convert.ToBase64String(token.Value<byte[]>()!)),
             JTokenType.Date => JsonConvert.ToString(FormatDateToken((JValue)token)),
+            JTokenType.TimeSpan => JsonConvert.ToString(token.Value<TimeSpan>().ToString("c", CultureInfo.InvariantCulture)),
             JTokenType.Guid => JsonConvert.ToString(token.Value<Guid>().ToString("D")),
             _ => throw new InvalidDataException($"The document contains an unsupported scalar type {token.Type}.")
         };

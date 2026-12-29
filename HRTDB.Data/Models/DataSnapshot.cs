@@ -8,6 +8,7 @@ public sealed class DataSnapshot
     public List<Profile> Profiles { get; init; } = [];
     public List<Medication> Medications { get; init; } = [];
     public List<MedicationLog> MedicationLogs { get; init; } = [];
+    public List<MedicationTemplate> MedicationTemplates { get; init; } = [];
     public List<MedicationPlan> MedicationPlans { get; init; } = [];
     public List<InventoryLot> InventoryLots { get; init; } = [];
     public List<LabMarker> LabMarkers { get; init; } = [];

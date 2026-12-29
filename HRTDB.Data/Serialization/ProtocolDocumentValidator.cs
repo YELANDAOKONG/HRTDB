@@ -67,6 +67,12 @@ internal static class ProtocolDocumentValidator
             return;
         }
 
+        if (effectiveType == typeof(TimeSpan))
+        {
+            RequireString(token, path, value => TimeSpan.TryParseExact(value, "c", CultureInfo.InvariantCulture, out _));
+            return;
+        }
+
         if (effectiveType == typeof(TimeOnly))
         {
             RequireString(token, path, value => TimeOnly.TryParseExact(value, "HH:mm:ss.fffffff", CultureInfo.InvariantCulture,

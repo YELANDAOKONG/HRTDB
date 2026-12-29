@@ -17,7 +17,7 @@ internal sealed class DoseHistory
 {
     private readonly List<ModeledDose> _doses = [];
     private readonly ImmutableArray<DoseDiagnostic>.Builder _diagnostics = ImmutableArray.CreateBuilder<DoseDiagnostic>();
-    private readonly double _bodyWeightKg;
+    private readonly WeightHistory _weights;
     private readonly ParameterSet _parameterSet;
     private readonly ILookup<(string CompoundCode, RouteOfAdministration Route), RouteParameters> _routes;
     private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> _adjustments;
@@ -28,7 +28,6 @@ internal sealed class DoseHistory
     public DoseHistory(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs, ParameterSet parameterSet,
         IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> adjustments)
     {
-        _bodyWeightKg = request.BodyWeightKg;
         _parameterSet = parameterSet;
         _routes = parameterSet.EntriesFor(request.Model).Where(entry => entry.Target == request.Target)
             .ToLookup(entry => (entry.CompoundCode, entry.Route));
@@ -50,6 +49,7 @@ internal sealed class DoseHistory
             throw new ArgumentException("Provide at most one version of each medication log.", nameof(medicationLogs));
         }
 
+        _weights = new WeightHistory(request, entries);
         var starts = entries.Where(log => log.EventType == PatchApplied && log.Status == MedicationStatus.Completed &&
             log.CreatedAt <= cutoff && !(log.ArchivedAt <= cutoff) && log.Date <= cutoffDate && !(At(log) > cutoff))
             .Select(log => log.Id).ToHashSet();
@@ -145,11 +145,14 @@ internal sealed class DoseHistory
 
     public bool CanCalibrateAt(DateTimeOffset at) => !IsIncompleteAt(at) && !UsesPlannedWearAt(at);
 
-    public double At(DateTimeOffset at, double absorption) =>
-        _doses.Sum(dose => dose.ConcentrationAt(at, absorption, _bodyWeightKg));
+    public double At(DateTimeOffset at, double absorption)
+    {
+        var weight = _weights.At(at);
+        return _doses.Sum(dose => dose.ConcentrationAt(at, absorption, weight));
+    }
 
     public bool HasDepotContributionAt(DateTimeOffset at) => _doses.Any(dose =>
-        ParameterCatalog.IsDepot(dose.Parameters.Route) && dose.ConcentrationAt(at, 1, _bodyWeightKg) > 0);
+        ParameterCatalog.IsDepot(dose.Parameters.Route) && dose.ConcentrationAt(at, 1, _weights.At(at)) > 0);
 
     internal static bool HasUnverifiableVersion(TrackedRecord record, DateTimeOffset cutoff) =>
         record.CreatedAt == default || record.UpdatedAt > cutoff ||
@@ -190,6 +193,16 @@ internal sealed class DoseHistory
         var adjustment = _adjustments.GetValueOrDefault((code, log.Route, log.MedicationId))
             ?? _adjustments.GetValueOrDefault((code, log.Route, null));
         parameters = adjustment?.Apply(parameters) ?? parameters;
+        var vehicle = snapshot.Formulation?.Vehicle;
+        var form = snapshot.Formulation?.Form;
+        if (vehicle?.IsBuiltIn() == false)
+        {
+            _diagnostics.Add(new(log.Id, DoseIssue.UnrecognizedVehicle, code));
+        }
+        if (form?.IsBuiltIn() == false)
+        {
+            _diagnostics.Add(new(log.Id, DoseIssue.UnrecognizedPreparationForm, code));
+        }
         if (log.EventType == PatchApplied)
         {
             AddPatch(log, at, parameters, removals, cutoff, adjustment);
@@ -204,15 +217,19 @@ internal sealed class DoseHistory
             return;
         }
 
-        if (parameters.RequiresOilVehicle && !HasOilVehicle(snapshot))
+        if (parameters.RequiresOilVehicle)
         {
-            if (snapshot.MedicationId is not null || snapshot.Formulation?.VehicleOrBase is not null)
+            if ((vehicle?.IsBuiltIn() == true && vehicle != VehicleType.Oil) ||
+                (form?.IsBuiltIn() == true && form != PreparationForm.Solution) ||
+                (vehicle == null && (snapshot.MedicationId != null || snapshot.Formulation?.VehicleOrBase != null)))
             {
                 RecordGap(log, DoseIssue.UnsupportedPreparationOrRoute, code);
                 return;
             }
-
-            _diagnostics.Add(new(log.Id, DoseIssue.AssumedOilVehicle, code));
+            if (vehicle != VehicleType.Oil)
+            {
+                _diagnostics.Add(new(log.Id, DoseIssue.AssumedOilVehicle, code));
+            }
         }
 
         var mass = (double)amount.Value;
@@ -224,15 +241,26 @@ internal sealed class DoseHistory
 
         if (log.Route == RouteOfAdministration.Sublingual)
         {
-            if (log.SublingualDurationMinutes is not > 0)
+            var input = log.EstimationInputs.SingleOrDefault(i => i.AlgorithmId == model.ToString() && i.Name == "FastFraction");
+            if (input != null)
             {
-                RecordGap(log, DoseIssue.MissingSublingualDuration, code);
-                return;
+                if (input.Unit is not (null or "1") || input.Value is < 0 or > 1 || parameters.SlowRate <= 0)
+                {
+                    throw new ArgumentException("Invalid single-dose FastFraction.");
+                }
+                parameters = parameters with { FastFraction = (double)input.Value };
             }
-
-            if (adjustment?.FastFraction is null && (parameters.SublingualHoldTiers ?? _parameterSet.Sublingual) is { } tiers)
+            else if (adjustment?.FastFraction is null)
             {
-                parameters = parameters with { FastFraction = tiers.FractionAt(log.SublingualDurationMinutes.Value) };
+                if (log.Administration.Sublingual is not { DurationMinutes: > 0 } hold)
+                {
+                    RecordGap(log, DoseIssue.MissingSublingualDuration, code);
+                    return;
+                }
+                if ((parameters.SublingualHoldTiers ?? _parameterSet.Sublingual) is { } tiers)
+                {
+                    parameters = parameters with { FastFraction = tiers.FractionAt(hold.DurationMinutes) };
+                }
             }
 
             _diagnostics.Add(new(log.Id, DoseIssue.UncertainSublingualExposure, code));
@@ -257,16 +285,33 @@ internal sealed class DoseHistory
     private void AddGel(EstimationModel model, MedicationLog log, DateTimeOffset at, RouteParameters route,
         double mass, RouteAdjustment? adjustment)
     {
-        var site = log.AdministrationSite?.Trim().ToUpperInvariant();
-        var siteFactor = (route.Target, site) switch
+        var site = log.Administration.Site?.Region;
+        var siteFactor = site == BodyRegion.Arm || site == BodyRegion.UpperArm ||
+            (route.Target == EstimationTarget.Testosterone && site == BodyRegion.Shoulder) ||
+            (route.Target == EstimationTarget.Estradiol && site == BodyRegion.Thigh)
+            ? 1 : route.Target == EstimationTarget.Estradiol && site == BodyRegion.Abdomen ? 1.1 : 0;
+        var details = log.Administration.Gel;
+        var topical = details?.CoApplied;
+        var exposure = 1d;
+        if (topical != null && topical != TopicalProduct.None)
         {
-            (_, "ARM" or "UPPER ARM") => 1,
-            (EstimationTarget.Testosterone, "SHOULDER" or "SHOULDERS") => 1,
-            (EstimationTarget.Estradiol, "THIGH") => 1,
-            (EstimationTarget.Estradiol, "ABDOMEN") => 1.1,
-            _ => 0
-        };
-        if (siteFactor == 0 || log.GelAreaCm2 is <= 0 || log.GelWashAfterHours is < 0)
+            // Only these reference sets define co-application factors (vendor pk.ts).
+            if (_parameterSet.Info.Id is ("Kira" or "Transmtf") &&
+                (topical == TopicalProduct.Sunscreen || topical == TopicalProduct.Moisturizer))
+            {
+                exposure = topical == TopicalProduct.Sunscreen ? .84 : 1.38;
+            }
+            else
+            {
+                _diagnostics.Add(new(log.Id, DoseIssue.UnmodeledTopicalProduct, route.CompoundCode));
+            }
+        }
+        if (site != null && siteFactor == 0)
+        {
+            _diagnostics.Add(new(log.Id, DoseIssue.UnrecognizedApplicationSite, route.CompoundCode));
+            siteFactor = 1;
+        }
+        if (siteFactor == 0 || details?.AreaCm2 is <= 0 || details?.WashAfterHours is < 0)
         {
             RecordGap(log, DoseIssue.UnsupportedGelApplication, route.CompoundCode);
             return;
@@ -274,7 +319,7 @@ internal sealed class DoseHistory
 
         if (model != EstimationModel.DualDepotWithLayeredGel || route.Target != EstimationTarget.Estradiol)
         {
-            if (log.GelWashAfterHours is not null)
+            if (details?.WashAfterHours is not null)
             {
                 RecordGap(log, DoseIssue.UnsupportedGelApplication, route.CompoundCode);
                 return;
@@ -293,15 +338,15 @@ internal sealed class DoseHistory
             return;
         }
 
-        if (!log.GelAreaCm2.HasValue)
+        if (details?.AreaCm2 is null)
         {
             _diagnostics.Add(new(log.Id, DoseIssue.DefaultGelAreaUsed, route.CompoundCode));
         }
 
-        var gel = GelApplication.Resolve(p, (double?)log.GelAreaCm2 ?? p.ReferenceAreaCm2,
-            mass, siteFactor, (double?)log.GelWashAfterHours, adjustment);
+        var gel = GelApplication.Resolve(p, (double?)details?.AreaCm2 ?? p.ReferenceAreaCm2,
+            mass, siteFactor, (double?)details?.WashAfterHours, adjustment);
         _diagnostics.Add(new(log.Id, DoseIssue.UncertainLayeredGelExposure, route.CompoundCode));
-        _doses.Add(new(log.Id, at, route, mass, Gel: gel, Adjustment: adjustment));
+        _doses.Add(new(log.Id, at, route, mass, Gel: gel, Adjustment: adjustment, TopicalExposure: exposure));
     }
 
     private void AddPatch(MedicationLog log, DateTimeOffset at, RouteParameters parameters,
@@ -309,7 +354,7 @@ internal sealed class DoseHistory
     {
         var code = parameters.CompoundCode;
         var labeledRelease = log.Snapshot!.PatchReleaseMcgPerDay;
-        var release = log.PatchReleaseMcgPerDay ?? labeledRelease;
+        var release = log.Administration.Patch?.ReleaseMcgPerDay ?? labeledRelease;
         if (release is not > 0)
         {
             RecordGap(log, DoseIssue.MissingReleaseRate, code);
@@ -329,9 +374,9 @@ internal sealed class DoseHistory
         {
             wear = (endAt - at).TotalHours;
         }
-        else if (ends.Length == 0 && log.PlannedWearHours is > 0)
+        else if (ends.Length == 0 && log.Administration.Patch?.PlannedWearHours is > 0)
         {
-            wear = (double)log.PlannedWearHours.Value;
+            wear = (double)log.Administration.Patch.PlannedWearHours.Value;
             _diagnostics.Add(new(log.Id, DoseIssue.PlannedWearUsed, code));
             if (_firstAssumedWear is null || at < _firstAssumedWear)
             {
@@ -363,16 +408,6 @@ internal sealed class DoseHistory
 
     private static bool MatchesBrand(DoseSnapshot snapshot, string brand) => !snapshot.IsCompounded &&
         string.Equals(snapshot.BrandName?.Trim(), brand, StringComparison.OrdinalIgnoreCase) && snapshot.Ingredients.Count == 1;
-
-    private static bool HasOilVehicle(DoseSnapshot snapshot) =>
-        snapshot.DosageForm?.Contains("suspension", StringComparison.OrdinalIgnoreCase) != true &&
-        (snapshot.Formulation?.VehicleOrBase?.Trim().ToUpperInvariant() switch
-        {
-            "OIL" or "ARACHIS OIL" or "PEANUT OIL" or "COTTONSEED OIL" or "SESAME OIL" or "CASTOR OIL"
-                or "GRAPESEED OIL" or "MEDIUM CHAIN TRIGLYCERIDES" or "MCT OIL" => true,
-            null => MatchesBrand(snapshot, "Depo-Estradiol") && MatchesStrength(snapshot, "EC", MedicationDoseUnit.Ml, 5m),
-            _ => false,
-        });
 
     private static bool MatchesStrength(DoseSnapshot snapshot, string code, MedicationDoseUnit? unit, decimal strength) =>
         snapshot.Formulation?.Ingredients is { Count: 1 } ingredients &&

@@ -16,18 +16,12 @@ public sealed class MedicationPlan : TrackedRecord
             yield break;
         }
 
-        foreach (var dose in Doses.OrderBy(d => d.UtcTime))
+        var occurrences = Doses.Where(d => d.ArchivedAt is null)
+            .SelectMany(d => d.InstantsOn(day, StartsOn)
+                .Select(at => new ScheduledDose(d.Id, at, d.Dose) { ProfileId = ProfileId }));
+        foreach (var occurrence in occurrences.OrderBy(o => o.ScheduledAt).ThenBy(o => o.PlanDoseId))
         {
-            if (dose.ArchivedAt.HasValue || !dose.IsDue(day, StartsOn))
-            {
-                continue;
-            }
-
-            var instant = new DateTimeOffset(day, dose.UtcTime, TimeSpan.Zero);
-            yield return new ScheduledDose(dose.Id, dose.MedicationId, instant, dose.Route, dose.Quantity, dose.Unit)
-            {
-                ProfileId = ProfileId,
-            };
+            yield return occurrence;
         }
     }
 }

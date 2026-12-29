@@ -36,19 +36,15 @@ public class MedicationLog : TrackedRecord
         IsTimestampEstimated = source.IsTimestampEstimated;
         _eventType = source.EventType;
         StartEventId = source.StartEventId;
-        AdministrationSite = source.AdministrationSite;
-        GelAreaCm2 = source.GelAreaCm2;
-        GelWashAfterHours = source.GelWashAfterHours;
-        SublingualDurationMinutes = source.SublingualDurationMinutes;
-        PatchReleaseMcgPerDay = source.PatchReleaseMcgPerDay;
-        PlannedWearHours = source.PlannedWearHours;
+        Administration = source.Administration;
+        BodyWeightKg = source.BodyWeightKg;
+        EstimationInputs = [.. source.EstimationInputs.Select(input => input with { })];
         Status = source.Status;
         PlanDoseId = source.PlanDoseId;
         ScheduledAt = source.ScheduledAt;
         DeferredUntil = source.DeferredUntil;
-        ScheduledDose = source.ScheduledDose;
-        ScheduledDoseUnit = source.ScheduledDoseUnit;
-        Snapshot = source.Snapshot;
+        PlannedDose = source.PlannedDose;
+        Snapshot = source.Snapshot?.Copy();
         SourceApp = source.SourceApp;
         ExternalId = source.ExternalId;
         Dose = source.Dose;
@@ -100,12 +96,9 @@ public class MedicationLog : TrackedRecord
     /// <summary>Removal events reference the individual application or insertion.</summary>
     public Guid? StartEventId { get; set; }
 
-    public string? AdministrationSite { get; set; }
-    public decimal? GelAreaCm2 { get; set; }
-    public decimal? GelWashAfterHours { get; set; }
-    public decimal? SublingualDurationMinutes { get; set; }
-    public decimal? PatchReleaseMcgPerDay { get; set; }
-    public decimal? PlannedWearHours { get; set; }
+    public AdministrationDetails Administration { get; set => field = value.Copy(); } = new();
+    public decimal? BodyWeightKg { get; set; }
+    public List<DoseEstimationInput> EstimationInputs { get; set; } = [];
 
     public MedicationStatus Status { get; set; }
     public Guid? PlanDoseId { get; set; }
@@ -119,8 +112,7 @@ public class MedicationLog : TrackedRecord
         get;
         set => field = value?.ToUniversalTime();
     }
-    public decimal? ScheduledDose { get; set; }
-    public MedicationDoseUnit? ScheduledDoseUnit { get; set; }
+    public DoseDefinition? PlannedDose { get; set => field = value?.Copy(); }
 
     /// <summary>Copy a planned occurrence without assuming it was taken.</summary>
     public void LinkSchedule(ScheduledDose scheduled)
@@ -130,18 +122,122 @@ public class MedicationLog : TrackedRecord
             throw new ArgumentException("Scheduled dose belongs to a different profile.", nameof(scheduled));
         }
 
-        if (Snapshot is { MedicationId: null } || scheduled.MedicationId == Guid.Empty ||
-            (MedicationId.HasValue && MedicationId != scheduled.MedicationId))
+        if (scheduled.PlanDoseId == Guid.Empty || scheduled.Dose.MedicationId == Guid.Empty ||
+            (Snapshot != null && Snapshot.MedicationId != scheduled.Dose.MedicationId) ||
+            (MedicationId.HasValue && MedicationId != scheduled.Dose.MedicationId))
         {
             throw new ArgumentException("Scheduled medication mismatch.", nameof(scheduled));
         }
 
-        MedicationId = scheduled.MedicationId;
+        scheduled.Dose.Validate();
+        MedicationId = scheduled.Dose.MedicationId;
         PlanDoseId = scheduled.PlanDoseId;
         ScheduledAt = scheduled.ScheduledAt;
-        ScheduledDose = scheduled.Quantity;
-        ScheduledDoseUnit = scheduled.Unit;
-        Route = scheduled.Route;
+        PlannedDose = scheduled.Dose;
+        if (Snapshot is null)
+        {
+            Route = scheduled.Dose.Route;
+        }
+    }
+
+    /// <summary>Record the actual dose only after the caller confirms administration.</summary>
+    public void RecordAdministration(DoseDefinition dose, Medication? product = null)
+    {
+        dose.Validate();
+        if (Status != MedicationStatus.Completed || dose.MedicationId != product?.Id ||
+            (product != null && product.ProfileId != ProfileId) || (PlannedDose != null && PlannedDose.MedicationId != dose.MedicationId) ||
+            StartEventId != null || (product is null && InventoryLotId != null))
+        {
+            throw new InvalidOperationException("Administration does not match the record or product.");
+        }
+
+        var snapshot = dose.Capture(product);
+        MedicationId = dose.MedicationId;
+        Route = dose.Route;
+        EventType = Route switch
+        {
+            RouteOfAdministration.TransdermalPatch => MedicationEventType.PatchApplied,
+            RouteOfAdministration.Implant => MedicationEventType.ImplantInserted,
+            _ => MedicationEventType.Administration,
+        };
+        Administration = dose.Administration;
+        Dose = dose.Quantity;
+        DoseUnit = dose.Unit;
+        IsDoseUnknown = false;
+        Snapshot = snapshot;
+        CopyReleaseRate();
+    }
+
+    private void CopyReleaseRate()
+    {
+        if (EventType == MedicationEventType.PatchApplied && Administration.Patch?.ReleaseMcgPerDay is null &&
+            Snapshot?.PatchReleaseMcgPerDay is { } rate)
+        {
+            Administration = Administration with { Patch = new(rate, Administration.Patch?.PlannedWearHours) };
+        }
+    }
+
+    public void ValidateDetails()
+    {
+        if (Administration is null || !Administration.IsValidFor(Route) || BodyWeightKg is <= 0 ||
+            !Enum.IsDefined(EventType) || !Enum.IsDefined(Status) ||
+            EstimationInputs.Any(input => input is null || !input.IsValid()) ||
+            EstimationInputs.DistinctBy(input => (input.AlgorithmId, input.Name)).Count() != EstimationInputs.Count ||
+            ((Status != MedicationStatus.Completed || StartEventId != null) &&
+                (Administration != new AdministrationDetails() || EstimationInputs.Count != 0)))
+        {
+            throw new ArgumentException("Invalid administration details or estimation inputs.");
+        }
+
+        if (PlanDoseId.HasValue != (PlannedDose != null) || PlanDoseId.HasValue != ScheduledAt.HasValue ||
+            (PlannedDose != null && PlannedDose.MedicationId != MedicationId) ||
+            (MedicationId is null && Status != MedicationStatus.Completed && PlannedDose is null))
+        {
+            throw new ArgumentException("Invalid scheduled dose reference.");
+        }
+        PlannedDose?.Validate();
+        if (!HasValidEvent() || (Status == MedicationStatus.Deferred) != DeferredUntil.HasValue ||
+            DeferredUntil <= ScheduledAt || StartEventId == Id)
+        {
+            throw new ArgumentException("Inconsistent medication event, status or dose.");
+        }
+    }
+
+    private bool HasValidEvent()
+    {
+        var noDose = Dose is null && DoseUnit is null && !IsDoseUnknown && !IsDoseEstimated;
+        if (Status != MedicationStatus.Completed)
+        {
+            return EventType == MedicationEventType.Administration && StartEventId == null && noDose;
+        }
+        if (StartEventId.HasValue)
+        {
+            return noDose && PlanDoseId is null && (EventType, Route) is
+                (MedicationEventType.PatchRemoved, RouteOfAdministration.TransdermalPatch) or
+                (MedicationEventType.ImplantRemoved, RouteOfAdministration.Implant);
+        }
+        if (EventType == MedicationEventType.PatchApplied)
+        {
+            return Route == RouteOfAdministration.TransdermalPatch && Dose == 1 &&
+                DoseUnit == MedicationDoseUnit.Patch && !IsDoseUnknown;
+        }
+        if (EventType == MedicationEventType.ImplantInserted)
+        {
+            return Route == RouteOfAdministration.Implant && Dose == 1 &&
+                DoseUnit == MedicationDoseUnit.Implant && !IsDoseUnknown;
+        }
+        if (EventType != MedicationEventType.Administration ||
+            Route is RouteOfAdministration.TransdermalPatch or RouteOfAdministration.Implant)
+        {
+            return false;
+        }
+        if (IsDoseUnknown)
+        {
+            return MedicationId != null && !IsDoseEstimated && Dose is null && DoseUnit is null;
+        }
+        return (MedicationId is null && Dose is null && DoseUnit is null) ||
+            (Dose > 0 && DoseUnit is { } unit && Enum.IsDefined(unit) &&
+                unit is not (MedicationDoseUnit.Patch or MedicationDoseUnit.Implant));
     }
 
     [Newtonsoft.Json.JsonProperty]
@@ -172,13 +268,29 @@ public class MedicationLog : TrackedRecord
     {
         if (product is null)
         {
-            RequireDirectAdministration();
+            if (MedicationId.HasValue || InventoryLotId.HasValue)
+            {
+                throw new InvalidOperationException("A direct dose cannot reference a medication or inventory lot.");
+            }
+            if (Status != MedicationStatus.Completed ||
+                EventType is MedicationEventType.PatchRemoved or MedicationEventType.ImplantRemoved)
+            {
+                Snapshot = null;
+                return;
+            }
+            if (EventType == MedicationEventType.Administration)
+            {
+                RequireDirectAdministration();
+            }
             if (Snapshot is not { MedicationId: null } snapshot || IsDoseUnknown)
             {
                 throw new InvalidOperationException("A direct administration requires a recorded dose snapshot.");
             }
 
-            Snapshot = snapshot.WithDose(Dose, DoseUnit);
+            if (snapshot.Quantity != Dose || snapshot.Unit != DoseUnit)
+            {
+                Snapshot = snapshot.WithDose(Dose, DoseUnit);
+            }
             return;
         }
 
@@ -196,11 +308,15 @@ public class MedicationLog : TrackedRecord
             return;
         }
 
-        Snapshot = Snapshot is { } existing && existing.MedicationId == MedicationId
-            ? existing.WithDose(Dose, DoseUnit)
-            : DoseSnapshot.Capture(product, Dose, DoseUnit);
-        if (EventType == MedicationEventType.PatchApplied)
-            PatchReleaseMcgPerDay ??= Snapshot.PatchReleaseMcgPerDay;
+        if (Snapshot is not { } existing || existing.MedicationId != MedicationId)
+        {
+            Snapshot = DoseSnapshot.Capture(product, Dose, DoseUnit);
+        }
+        else if (existing.Quantity != Dose || existing.Unit != DoseUnit)
+        {
+            Snapshot = existing.WithDose(Dose, DoseUnit);
+        }
+        CopyReleaseRate();
     }
 
     private void RequireDirectAdministration()
@@ -210,11 +326,11 @@ public class MedicationLog : TrackedRecord
             throw new InvalidOperationException("A direct administration cannot reference an inventory lot.");
         }
 
-        if (MedicationId.HasValue || PlanDoseId.HasValue || StartEventId.HasValue || Status != MedicationStatus.Completed ||
+        if (MedicationId.HasValue || StartEventId.HasValue || Status != MedicationStatus.Completed ||
             EventType != MedicationEventType.Administration || !Enum.IsDefined(Route) ||
             Route is RouteOfAdministration.TransdermalPatch or RouteOfAdministration.Implant)
         {
-            throw new InvalidOperationException("Direct entry is only available for completed standalone administrations.");
+            throw new InvalidOperationException("Direct entry is only available for completed administrations.");
         }
     }
 

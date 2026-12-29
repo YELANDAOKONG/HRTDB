@@ -6,9 +6,9 @@ namespace HRTDB.Estimation.Modeling;
 
 // Sources: HRT-Recorder PKcore.swift (route input and superposition); see REFERENCES.md.
 internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameters Parameters, double Amount,
-    double? WearHours = null, GelApplication? Gel = null, RouteAdjustment? Adjustment = null)
+    double? WearHours = null, GelApplication? Gel = null, RouteAdjustment? Adjustment = null, double TopicalExposure = 1)
 {
-    private double ExposureMultiplier => Adjustment?.ExposureMultiplier ?? 1;
+    private double ExposureMultiplier => (Adjustment?.ExposureMultiplier ?? 1) * TopicalExposure;
 
     public AppliedDoseParameters GetAppliedParameters(double depotAbsorption)
     {

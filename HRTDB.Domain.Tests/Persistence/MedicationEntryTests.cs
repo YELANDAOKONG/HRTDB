@@ -26,9 +26,9 @@ public sealed class MedicationEntryTests
         tablet.ProductCode = "LABEL-001";
         var oral = ForProduct(tablet, RouteOfAdministration.Oral, MedicationDoseUnit.Tablet);
         var sublingual = ForProduct(tablet, RouteOfAdministration.Sublingual, MedicationDoseUnit.Tablet);
-        sublingual.SublingualDurationMinutes = 4;
+        sublingual.Administration = new() { Sublingual = new(4) };
         var topical = ForProduct(gel, RouteOfAdministration.TransdermalGel, MedicationDoseUnit.Pumps);
-        topical.AdministrationSite = "Sample site";
+        topical.Administration = new() { Site = new(new BodyRegion("Sample")) };
         db.AddRange(profile, tablet, gel, oral, sublingual, topical);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -49,8 +49,8 @@ public sealed class MedicationEntryTests
         Assert.Equal("Updated notes", oralLog.Notes);
         Assert.Equal("LABEL-001", oralLog.Snapshot!.ProductCode);
         Assert.Equal(1m, Assert.Single(oralLog.Snapshot.Ingredients).CompoundMassMg);
-        Assert.Equal(4m, stored[RouteOfAdministration.Sublingual].SublingualDurationMinutes);
-        Assert.Equal("Sample site", stored[RouteOfAdministration.TransdermalGel].AdministrationSite);
+        Assert.Equal(4m, stored[RouteOfAdministration.Sublingual].Administration.Sublingual!.DurationMinutes);
+        Assert.Equal("Sample", stored[RouteOfAdministration.TransdermalGel].Administration.Site!.Region.Value);
         Assert.Equal(0.75m, Assert.Single(stored[RouteOfAdministration.TransdermalGel].Snapshot!.Ingredients).CompoundMassMg);
     }
 
@@ -65,7 +65,7 @@ public sealed class MedicationEntryTests
         oral.CaptureDirectDose([new("Estradiol valerate", "EV", 2m), new("Cyproterone acetate", "CPA", 1m)]);
         var gel = new MedicationLog
         {
-            ProfileId = profile.Id, Date = _date, Route = RouteOfAdministration.TransdermalGel, AdministrationSite = "Sample site",
+            ProfileId = profile.Id, Date = _date, Route = RouteOfAdministration.TransdermalGel, Administration = new() { Site = new(new BodyRegion("Sample")) },
         };
         gel.CaptureDirectDose(new CompoundInfo
         {
@@ -195,7 +195,7 @@ public sealed class MedicationEntryTests
     [InlineData(RouteOfAdministration.TransdermalGel, " \t", null)]
     [InlineData(RouteOfAdministration.Sublingual, null, null)]
     [InlineData(RouteOfAdministration.Sublingual, null, 0)]
-    public async Task SaveChangesAsync_CompletedRouteSpecificEntry_RequiresItsOwnDetails(
+    public async Task SaveChangesAsync_CompletedRouteSpecificEntry_DistinguishesMissingAndInvalidDetails(
         RouteOfAdministration route, string? site, int? durationMinutes)
     {
         await using var db = CreateContext();
@@ -204,13 +204,24 @@ public sealed class MedicationEntryTests
         var profile = new Profile();
         var log = new MedicationLogEntity
         {
-            ProfileId = profile.Id, Date = _date, Route = route, AdministrationSite = site, SublingualDurationMinutes = durationMinutes,
+            ProfileId = profile.Id, Date = _date, Route = route,
+            Administration = new()
+            {
+                Site = site == null ? null : new(BodyRegion.Arm, Description: site),
+                Sublingual = durationMinutes.HasValue ? new(durationMinutes.Value) : null,
+            },
         };
         log.CaptureDirectDose([new("Estradiol", "E2", 1m)]);
         db.AddRange(profile, log);
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Contains("CK_AdministrationDetails", Assert.IsType<SqliteException>(error.InnerException).Message);
+        if (site is null && durationMinutes is null)
+        {
+            await db.SaveChangesAsync();
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => db.SaveChangesAsync());
+        }
     }
 
     [Fact]
@@ -257,6 +268,194 @@ public sealed class MedicationEntryTests
             Date = _date.AddDays(1), EventType = MedicationEventType.PatchRemoved, StartEventId = start.Id,
         });
 
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(ForeignKeyConstraint, Assert.IsType<SqliteException>(error.InnerException).SqliteExtendedErrorCode);
+    }
+
+    [Theory]
+    [InlineData(RouteOfAdministration.TransdermalPatch, MedicationDoseUnit.Patch, MedicationEventType.PatchRemoved)]
+    [InlineData(RouteOfAdministration.Implant, MedicationDoseUnit.Implant, MedicationEventType.ImplantRemoved)]
+    public async Task DirectDevice_PairsOnePhysicalDeviceWithoutInventingItsMass(
+        RouteOfAdministration route, MedicationDoseUnit unit, MedicationEventType removed)
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var start = new MedicationLogEntity { ProfileId = profile.Id, Date = _date };
+        start.RecordAdministration(new()
+        {
+            Route = route, Quantity = 1, Unit = unit, Device = new("Sample", "E2"),
+            Administration = new() { Patch = unit == MedicationDoseUnit.Patch ? new(50) : null },
+        });
+        var end = new MedicationLogEntity
+        {
+            ProfileId = profile.Id, Date = _date.AddDays(1), EventType = removed, Route = route, StartEventId = start.Id,
+        };
+        db.AddRange(profile, start, end);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var pair = await db.MedicationLogs.OrderBy(l => l.Date).ToArrayAsync();
+        Assert.Null(Assert.Single(pair[0].Snapshot!.Ingredients).CompoundMassMg);
+        Assert.Equal(pair[0].Id, pair[1].StartEventId);
+        Assert.Null(pair[1].Snapshot);
+        Assert.Empty(db.Medications);
+    }
+
+    [Fact]
+    public async Task DirectPlan_PreservesScheduledAmountsAndIndependentOutcomes()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var template = new MedicationTemplate
+        {
+            ProfileId = profile.Id, Name = "Two ingredients",
+            Dose = new() { DirectIngredients = [new("A", "A", 1), new("B", "B", 2)] },
+        };
+        var dose = template.CreatePlanDose();
+        dose.Recurrence = RecurrenceKind.FixedInterval;
+        dose.AnchorAt = new DateTimeOffset(_date, TimeOnly.MinValue, TimeSpan.Zero);
+        dose.Interval = TimeSpan.FromHours(8);
+        var plan = new MedicationPlan { ProfileId = profile.Id, Name = "Plan", StartsOn = _date, Doses = [dose] };
+        var times = plan.OccurrencesOn(_date).ToArray();
+        var skipped = new MedicationLogEntity { ProfileId = profile.Id, Date = _date, Status = MedicationStatus.Skipped };
+        skipped.LinkSchedule(times[0]);
+        var completed = new MedicationLogEntity { ProfileId = profile.Id, Date = _date };
+        completed.LinkSchedule(times[1]);
+        completed.CaptureDirectDose([new("A", "A", 3)]);
+        db.AddRange(profile, template, plan, skipped, completed);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var stored = await db.PlanDoses.SingleAsync();
+        Assert.Equal(TimeSpan.FromHours(8), stored.Interval);
+        stored.Dose = new() { DirectIngredients = [new("C", "C", 1)] };
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, (await db.MedicationTemplates.SingleAsync()).Dose.DirectIngredients.Count);
+        Assert.Single((await db.PlanDoses.SingleAsync()).Dose.DirectIngredients);
+        var logs = await db.MedicationLogs.OrderBy(l => l.ScheduledAt).ToArrayAsync();
+        Assert.Null(logs[0].Snapshot);
+        Assert.All(logs, l => Assert.Equal(2, l.PlannedDose!.DirectIngredients.Count));
+        Assert.Equal(3, Assert.Single(logs[1].Snapshot!.Ingredients).CompoundMassMg);
+    }
+
+    [Fact]
+    public async Task FormulationTemplate_RoundTripsOpenIdentifiersAndRejectsUnrelatedDetails()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var template = new MedicationTemplate
+        {
+            ProfileId = profile.Id, Name = "Example",
+            Dose = new()
+            {
+                Formulation = new()
+                {
+                    Form = PreparationForm.Gel, Vehicle = new("client.base"), VehicleOrBase = "Example",
+                    Ingredients = [new("Sample", "S", 1, MedicationDoseUnit.Gram)],
+                },
+                Quantity = 2, Unit = MedicationDoseUnit.Gram, Route = RouteOfAdministration.TransdermalGel,
+                Administration = new() { Site = new(new("client.region"), Laterality.Left), Gel = new(100, 2, new("client.product")) },
+            },
+        };
+        var log = new MedicationLogEntity { ProfileId = profile.Id, Date = _date, BodyWeightKg = 72 };
+        log.RecordAdministration(template.Dose);
+        log.EstimationInputs.Add(new("external", "scale", 1));
+        db.AddRange(profile, template, log);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var read = await db.MedicationTemplates.SingleAsync();
+        Assert.Equal(template.Dose.Administration, read.Dose.Administration);
+        Assert.Equal("client.base", read.Dose.Formulation!.Vehicle!.Value);
+        Assert.Single(read.Dose.Formulation.Ingredients);
+        var stored = await db.MedicationLogs.SingleAsync();
+        Assert.Equal(72, stored.BodyWeightKg);
+        Assert.Equal("external", Assert.Single(stored.EstimationInputs).AlgorithmId);
+        Assert.Equal(2, Assert.Single(stored.Snapshot!.Ingredients).CompoundMassMg);
+        read.Dose = read.Dose with { Quantity = 3 };
+        stored.Administration = stored.Administration with { Gel = new(200) };
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var edited = await db.MedicationTemplates.SingleAsync();
+        Assert.Single(edited.Dose.Formulation!.Ingredients);
+        Assert.Equal("client.region", edited.Dose.Administration.Site!.Region.Value);
+        stored = await db.MedicationLogs.SingleAsync();
+        Assert.Equal("client.region", stored.Administration.Site!.Region.Value);
+        stored.Administration = new() { Patch = new(42) };
+        await Assert.ThrowsAsync<ArgumentException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task RelationalSnapshots_PreserveIngredientOrderAndConversionsAfterProductChanges()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var product = new Medication
+        {
+            ProfileId = profile.Id, GenericName = "Sample",
+            CompoundInfo = new()
+            {
+                Form = PreparationForm.Solution, Vehicle = VehicleType.Oil,
+                Ingredients =
+                [
+                    new("First", "EV", 3.565m, MedicationDoseUnit.Ml),
+                    new("Second", "E2", 1, MedicationDoseUnit.Ml),
+                ],
+            },
+        };
+        var first = ForProduct(product, RouteOfAdministration.IntramuscularInjection, MedicationDoseUnit.Ml);
+        var second = ForProduct(product, RouteOfAdministration.IntramuscularInjection, MedicationDoseUnit.Ml);
+        db.AddRange(profile, product, first, second);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var savedProduct = await db.Medications.SingleAsync(m => m.CompoundInfo!.Vehicle == VehicleType.Oil &&
+            m.CompoundInfo.Ingredients.Any(i => i.SubstanceCode == "EV"));
+        savedProduct.CompoundInfo = savedProduct.CompoundInfo! with { Notes = "Edited" };
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        savedProduct = await db.Medications.SingleAsync();
+        Assert.Equal(2, savedProduct.CompoundInfo!.Ingredients.Count);
+        savedProduct.CompoundInfo = new()
+        {
+            Vehicle = VehicleType.Aqueous, Ingredients = [new("Replacement", "T", 50, MedicationDoseUnit.Ml)],
+        };
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var log = await db.MedicationLogs.SingleAsync(l => l.Id == first.Id &&
+            l.Snapshot!.Ingredients.Any(i => i.Conversion!.ParentCode == "E2"));
+        Assert.Equal(VehicleType.Oil, log.Snapshot!.Formulation!.Vehicle);
+        log.Dose = 2;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var corrected = (await db.MedicationLogs.SingleAsync(l => l.Id == first.Id)).Snapshot!;
+        Assert.Equal(VehicleType.Oil, corrected.Formulation!.Vehicle);
+        Assert.Equal(["EV", "E2"], corrected.Ingredients.Select(i => i.Code));
+        Assert.Equal([5.4476m, 2m], corrected.Ingredients.Select(i => i.ActiveEquivalentMg!.Value));
+        Assert.Equal(1, (await db.MedicationLogs.SingleAsync(l => l.Id == second.Id)).Snapshot!.Quantity);
+        Assert.Equal(VehicleType.Aqueous, (await db.Medications.SingleAsync()).CompoundInfo!.Vehicle);
+    }
+
+    [Fact]
+    public async Task Template_RejectsProductFromAnotherProfile()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var owner = new Profile();
+        var other = new Profile();
+        var medication = new Medication { ProfileId = owner.Id, GenericName = "Example" };
+        var template = new MedicationTemplate
+        {
+            Name = "Example", ProfileId = other.Id,
+            Dose = new() { MedicationId = medication.Id, Unit = MedicationDoseUnit.Tablet, Quantity = 1 },
+        };
+        db.AddRange(owner, other, medication, template);
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Equal(ForeignKeyConstraint, Assert.IsType<SqliteException>(error.InnerException).SqliteExtendedErrorCode);
     }

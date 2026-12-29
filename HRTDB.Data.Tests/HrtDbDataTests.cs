@@ -14,6 +14,74 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    public void StructuredDoseAndModelData_RoundTrips(DataFormat format)
+    {
+        var profile = new Profile();
+        var date = new DateOnly(2026, 1, 1);
+        var at = new DateTimeOffset(date, TimeOnly.MinValue, TimeSpan.Zero);
+        var template = new MedicationTemplate
+        {
+            Name = "Example", ProfileId = profile.Id,
+            Dose = new()
+            {
+                Route = RouteOfAdministration.TransdermalGel,
+                Administration = new() { Site = new(new("test.site")), Gel = new(100, 1, TopicalProduct.Sunscreen) },
+                DirectIngredients = [new("Example", "E", 1)],
+            },
+        };
+        var plan = new MedicationPlan { ProfileId = profile.Id, StartsOn = date, Name = "Example" };
+        var dose = template.CreatePlanDose();
+        dose.PlanId = plan.Id;
+        dose.Recurrence = RecurrenceKind.FixedInterval;
+        dose.Interval = TimeSpan.FromHours(84);
+        dose.AnchorAt = at;
+        plan.Doses.Add(dose);
+        var log = new MedicationLog { ProfileId = profile.Id, Date = date };
+        log.LinkSchedule(Assert.Single(plan.OccurrencesOn(date)));
+        log.RecordAdministration(template.Dose);
+        log.EstimationInputs.Add(new("test", "scale", 1.5m));
+        var model = new PersonalPkModel
+        {
+            ProfileId = profile.Id, TargetId = "External", AlgorithmId = "Test", ParameterSetId = "test",
+            ModelName = "Sample", ModelVersion = "1",
+        };
+        var series = new PkParameter
+        {
+            ModelId = model.Id, Name = "history", Rows = 2, Columns = 2, Shape = ParameterShape.Matrix,
+        };
+        foreach (var time in new[] { at, at.AddDays(1) })
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                series.Values.Add(new() { Row = i / 2, Column = i % 2, At = time, Value = i });
+            }
+        }
+        model.Parameters.Add(series);
+        var report = new LabReport
+        {
+            ProfileId = profile.Id, CollectionDate = date, SourceKind = RecordSourceKind.DocumentExtraction,
+            SourceText = "Example", Location = "Region", AssayMethod = "Method",
+        };
+        var snapshot = new DataSnapshot
+        {
+            Profiles = [profile], MedicationPlans = [plan], MedicationTemplates = [template], MedicationLogs = [log],
+            LabReports = [report], PersonalPkModels = [model],
+        };
+        var result = HrtDbData.Import(HrtDbData.Export(snapshot, format), format);
+        Assert.Equal(series.Values, result.PersonalPkModels.Single().Parameters.Single().Values);
+        Assert.Equal(template.Dose.Administration, result.MedicationLogs.Single().PlannedDose!.Administration);
+        Assert.Equal(template.Dose.DirectIngredients, result.MedicationTemplates.Single().Dose.DirectIngredients);
+        Assert.Equal(dose.Interval, result.MedicationPlans.Single().Doses.Single().Interval);
+        Assert.Equal(report.SourceText, result.LabReports.Single().SourceText);
+        Assert.Equal(log.EstimationInputs, result.MedicationLogs.Single().EstimationInputs);
+        series.Values.RemoveAt(0);
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
     public void ExternalEstimates_PreserveTypedSettingsAndCheckReferences(DataFormat format)
     {
         var profile = new Profile();

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 
+using HRTDB.Domain.Models;
 using HRTDB.Estimation.Calibration;
 using HRTDB.Estimation.Parameters;
 
@@ -12,6 +13,7 @@ public sealed record EstimationRequest(Guid ProfileId, EstimationTarget Target, 
     double BodyWeightKg, EstimationModel Model, CalibrationMethod Calibration,
     Guid? LabMarkerId = null, double? Baseline = null)
 {
+    public ImmutableArray<BodyMeasurementRecord> WeightHistory { get; init; } = [];
     public double? ShbgNmolPerL { get; init; }
     public double? AlbuminGPerDl { get; init; }
     public string ParameterSetId { get; init; } = ParameterCatalog.DefaultId;

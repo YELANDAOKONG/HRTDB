@@ -21,16 +21,21 @@ internal static class TrackingConfiguration
             .HasPrincipalKey(p => new { p.Id, p.ProfileId });
         plans.Navigation(p => p.Doses).AutoInclude();
 
-        doses.HasOne<Medication>().WithMany().HasForeignKey(nameof(PlanDose.MedicationId), ProfileOwnership.ProfileId)
-            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
-        doses.Property(d => d.Route).HasConversion<string>();
-        doses.Property(d => d.Unit).HasConversion<string>();
+        doses.Property<Guid>("MedicationKey").ValueGeneratedNever();
+        doses.OwnsOne(d => d.Dose).ConfigureDose("PlanDoseDefinitions");
+        doses.Navigation(d => d.Dose).IsRequired();
+        doses.Property(d => d.Recurrence).HasConversion<string>();
+        var templates = builder.Entity<MedicationTemplate>();
+        templates.HasProfile();
+        templates.OwnsOne(t => t.Dose).ConfigureDose("TemplateDoseDefinitions");
+        templates.Navigation(t => t.Dose).IsRequired();
         doses.PrimitiveCollection(d => d.Weekdays).ElementType(e => e.HasConversion<string>());
 
         var logs = builder.Entity<MedicationLogEntity>();
+        logs.Property<Guid>("PlanMedicationKey").ValueGeneratedNever();
         logs.HasOne<PlanDose>().WithMany()
-            .HasForeignKey(l => new { l.PlanDoseId, l.ProfileId, l.MedicationId })
-            .HasPrincipalKey(nameof(PlanDose.Id), ProfileOwnership.ProfileId, nameof(PlanDose.MedicationId))
+            .HasForeignKey(nameof(MedicationLogEntity.PlanDoseId), ProfileOwnership.ProfileId, "PlanMedicationKey")
+            .HasPrincipalKey(nameof(PlanDose.Id), ProfileOwnership.ProfileId, "MedicationKey")
             .OnDelete(DeleteBehavior.Restrict);
         logs.HasIndex(l => new { l.PlanDoseId, l.ScheduledAt }).IsUnique();
 
@@ -123,7 +128,18 @@ internal static class TrackingConfiguration
             .HasPrincipalKey(m => new { m.Id, m.ProfileId });
         models.Navigation(m => m.Parameters).AutoInclude();
         models.Navigation(m => m.Observations).AutoInclude();
-        builder.Entity<PkParameter>().HasIndex(p => new { p.ModelId, p.Name }).IsUnique();
+        var parameters = builder.Entity<PkParameter>();
+        parameters.Property(p => p.Shape).HasConversion<string>();
+        parameters.OwnsMany(p => p.Values, cells =>
+        {
+            cells.ToTable("PkParameterValues");
+            cells.WithOwner().HasForeignKey("OwnerId");
+            cells.Property<int>("Id").ValueGeneratedOnAdd();
+            cells.HasKey("Id");
+            cells.HasIndex("OwnerId", "At", "Row", "Column").IsUnique();
+            cells.HasIndex("OwnerId", "Row", "Column").IsUnique().HasFilter("At IS NULL");
+        });
+        parameters.HasIndex(p => new { p.ModelId, p.Name }).IsUnique();
         observations.HasOne<LabItem>().WithMany().HasForeignKey(nameof(PkObservation.LabItemId), ProfileOwnership.ProfileId)
             .HasPrincipalKey(nameof(LabItem.Id), ProfileOwnership.ProfileId).OnDelete(DeleteBehavior.Restrict);
         observations.HasIndex(o => new { o.ModelId, o.LabItemId }).IsUnique();

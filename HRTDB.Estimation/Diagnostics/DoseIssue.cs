@@ -19,5 +19,9 @@ public enum DoseIssue
     ExperimentalDepotPrior,
     UncertainSublingualExposure,
     UncertainLayeredGelExposure,
+    UnrecognizedPreparationForm,
+    UnrecognizedVehicle,
+    UnrecognizedApplicationSite,
+    UnmodeledTopicalProduct,
     AssumedOilVehicle
 }

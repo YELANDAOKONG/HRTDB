@@ -52,15 +52,38 @@ Each preset cites a product label and its market. Strengths describe the prepara
 
 ### Recording medication administrations
 
-For a saved product, set the log's `MedicationId`, actual `Route`, `Dose`, and `DoseUnit`; `HrtDbContext` captures the product's formulation in the dose snapshot. Completed gel administrations require an application site, and completed sublingual administrations require a positive duration. A label's `ProductCode` and an inventory lot's `BatchNumber` are optional and separate from the internal record ID.
+Use a fresh SQLite database for this draft. The new relational layout and C# exchange objects are breaking changes. Back up existing records separately before testing. No migration or legacy reader is included.
 
-For a completed dose, patch application, or implant insertion, optionally set `InventoryLotId` to an inventory lot belonging to the same profile and medication. The link records which lot was used, even if that lot has no batch number; stock changes must be recorded separately. Removal events refer to the original application or insertion rather than carrying their own lot link.
+A `DoseDefinition` has exactly one source. Supply a saved product ID, direct ingredient masses in mg, a formulation with a compatible preparation quantity, or the content of one patch or implant. Device content may omit the loaded mass. A daily release rate and a loaded mass describe different quantities. Set `StartEventId` on removal to identify the individual application or insertion.
 
-For a standalone administration without a saved product, leave `MedicationId` unset and call `CaptureDirectDose` with either the mass of each ingredient in milligrams or the formulation and actual amount administered. For a gel, match the concentration basis to the weight or volume used; the package size does not determine that amount. Both entry paths retain a snapshot on the same log type without changing the product catalog. Plans and paired patch or implant events still reference a saved product. The [general data protocol draft](Protocols/GeneralDataProtocol.md) specifies how snapshots represent direct logs and inventory lot links.
+`MedicationLog.RecordAdministration(definition, product)` captures actual use. Pass the product only for a saved medication. The context also captures product snapshots for logs entered with `MedicationId`, `Dose`, `DoseUnit`, and `Route`. Quantity corrections use the saved formulation and conversion factors. A completed dose can reference an inventory lot of the same profile and medication. Record stock changes separately.
+
+`AdministrationDetails` holds the site and route-specific facts. Omit unknown details such as gel site or sublingual duration. A model that needs missing information reports a dose diagnostic. The identifiers `BodyRegion`, `VehicleType`, `PreparationForm`, and `TopicalProduct` accept case-sensitive custom values. Keep display text separate. For example, use `new AdministrationSite(BodyRegion.UpperArm, Laterality.Left)` or a namespaced ID such as `new BodyRegion("example.site")`.
+
+### Templates and plans
+
+Use `MedicationTemplate.CreatePlanDose()` to copy a reusable definition. Calendar rules use UTC time, a day interval and optional weekdays. Fixed intervals use a UTC anchor and a duration of at least one minute. An interval can produce several occurrences on one day.
+
+```csharp
+var dose = template.CreatePlanDose();
+dose.PlanId = plan.Id;
+dose.Recurrence = RecurrenceKind.FixedInterval;
+dose.AnchorAt = anchor;
+dose.Interval = TimeSpan.FromHours(84);
+plan.Doses.Add(dose);
+```
+
+`MedicationPlan.OccurrencesOn(day)` returns the day's scheduled instants in order. `log.LinkSchedule(occurrence)` retains the planned definition without recording actual use. Set the outcome separately. For a completed dose, record what was actually taken. Changing a template or plan leaves linked historical definitions intact. For saved products the planned definition uses the product ID. Only the actual administration freezes the product name and formulation.
+
+### Laboratory provenance
+
+`LabReport` can retain location, assay method and source kind. Optional `SourceText` and `LabItem.SourceLine` fields contain only text supplied by the caller. No extraction runs automatically. These fields travel with an exported report and may contain personal identifiers.
 
 ### Estimating hormone concentrations
 
 Use `HRTDB.Estimation.Core.HormoneEstimator.Run` with one profile's dose snapshots and, optionally, lab reports. Each run requires a body weight, a UTC cutoff (or an offset-bearing instant), and explicit model and calibration choices. Call `At` on the result for exact timestamps; the result is read-only and does not update the database. Concentrations are in pg/mL for E2 and ng/dL for testosterone.
+
+Pass measured weights through `WeightHistory` on `EstimationRequest` or `ConcentrationInput`. The engine selects the most recent eligible observation at each evaluation instant. A measured weight takes precedence over a log's `BodyWeightKg` at the same instant. Conflicting values from the same source are rejected. Date-only measurements and estimated dose times do not supply weights. The request weight applies before the first eligible observation.
 
 Import `HRTDB.Estimation.Core` for the estimator, request and result. Add the `Calibration`, `Parameters` or `Diagnostics` subnamespace for types you use from those groups.
 
@@ -99,7 +122,11 @@ The built-in engine uses the names of `EstimationTarget`, `EstimationModel` and 
 | Preference | `MaximumAmplitudeFold`, `MaximumAbsorptionFold`, `LogResidualScale`, `MinimumAbsorptionClusters` (integer) | 1 |
 | Route adjustment | `AbsorptionRateMultiplier`, `HydrolysisRateMultiplier`, `EliminationRateMultiplier`, `ExposureMultiplier`, `GelPenetrationMultiplier`, `GelSurfaceLossMultiplier`, `FastFraction` | 1 |
 
+The built-in sublingual model recognizes a unitless `FastFraction` in `MedicationLog.EstimationInputs` for the selected algorithm ID. A matching single-dose value takes precedence over the personal route adjustment, followed by the duration-based value. The Kira and Transmtf layered gel models apply their reference co-application factors. Unrecognized optional modifiers retain the base calculation and produce diagnostics. Missing required information and known incompatible formulations can still prevent a dose from being modeled.
+
 A product-specific adjustment replaces the general adjustment for its compound and route. Direct logs use the general adjustment. Stored fit parameters and observations are historical evidence. Only explicit adjustments affect a run before calibration. To change a fitted revision, create another revision in the same series and update the preference.
+
+Each `PkParameter` stores a scalar, column vector, or matrix. `Values` uses zero-based row and column coordinates. Supply a single timeless frame or a series of complete frames with UTC timestamps. Each coordinate occurs once per frame. The engine does not interpret arbitrary fitted parameter names as executable settings.
 
 ## License
 

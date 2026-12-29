@@ -41,7 +41,7 @@ public class Medication : TrackedRecord
     public bool IsCompounded { get; set; }
 
     /// <summary>Optional formulation and package details for any product.</summary>
-    public CompoundInfo? CompoundInfo { get; set; }
+    public CompoundInfo? CompoundInfo { get; set => field = value?.Copy(); }
 
     /// <summary>Optional free-text notes (e.g., sourcing, storage conditions).</summary>
     public string? Notes { get; set; }

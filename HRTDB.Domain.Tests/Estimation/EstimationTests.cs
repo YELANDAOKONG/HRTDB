@@ -146,7 +146,7 @@ public sealed class EstimationTests
     public void ParameterSets_KiraSublingual_UsesTheSelectedTierAndBothBranchRates()
     {
         var dose = Direct(Sublingual, "E2", 1);
-        dose.SublingualDurationMinutes = 10;
+        dose.Administration = new() { Sublingual = new(10) };
         var result = HormoneEstimator.Run(Request() with { ParameterSetId = "Kira" }, [dose]);
         var baseline = HormoneEstimator.Run(Request(), [dose]);
 
@@ -174,15 +174,15 @@ public sealed class EstimationTests
         product.BrandName = "Divigel";
         product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", 1, MedicationDoseUnit.Gram)] };
         var dose = ProductDose(product, TransdermalGel, 1);
-        dose.AdministrationSite = "Thigh";
-        dose.GelWashAfterHours = 2;
+        dose.Administration = new() { Site = new(BodyRegion.Thigh) };
+        dose.Administration = dose.Administration with { Gel = new(WashAfterHours: 2) };
         var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel, ParameterSetId = "Transmtf" };
         var estimate = HormoneEstimator.Run(request, [dose]);
         var alternateModel = HormoneEstimator.Run(request with { Model = EstimationModel.DualDepot }, [dose]);
         var defaultSet = HormoneEstimator.Run(request with { ParameterSetId = "HRTDB" }, [dose]);
         product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", .6m, MedicationDoseUnit.Gram)] };
         var otherStrength = ProductDose(product, TransdermalGel, 1);
-        otherStrength.AdministrationSite = "Thigh";
+        otherStrength.Administration = new() { Site = new(BodyRegion.Thigh) };
         var mismatch = HormoneEstimator.Run(request, [otherStrength]);
 
         var applied = Assert.Single(estimate.AppliedParameters);
@@ -226,7 +226,7 @@ public sealed class EstimationTests
     {
         var product = Product("EC");
         product.BrandName = "Test suspension";
-        product.CompoundInfo = new() { VehicleOrBase = "Aqueous", Ingredients = [new("Estradiol cypionate", "EC", 5m, MedicationDoseUnit.Ml)] };
+        product.CompoundInfo = new() { Vehicle = VehicleType.Aqueous, Ingredients = [new("Estradiol cypionate", "EC", 5m, MedicationDoseUnit.Ml)] };
         var aqueous = ProductDose(product, IntramuscularInjection, 5);
         var oil = ProductDose(BuiltInMedicationCatalog.Find("depo-estradiol-5-mg-per-ml")!.CreateMedication(_profileId), IntramuscularInjection, 5);
         var untyped = Direct(IntramuscularInjection, "EC", 5);
@@ -242,6 +242,12 @@ public sealed class EstimationTests
         Assert.True(supported.At(Start.AddDays(2)).Exogenous > 0);
         Assert.Equal(DoseIssue.AssumedOilVehicle, Assert.Single(assumption.DoseDiagnostics).Issue);
         Assert.Equal(supported.At(Start.AddDays(2)), assumption.At(Start.AddDays(2)));
+
+        product.CompoundInfo = product.CompoundInfo with { Vehicle = new("example.base"), Form = new("example.form") };
+        var unknown = HormoneEstimator.Run(request, [ProductDose(product, IntramuscularInjection, 5)]);
+        Assert.Equal(supported.At(Start.AddDays(2)), unknown.At(Start.AddDays(2)));
+        Assert.Contains(unknown.DoseDiagnostics, d => d.Issue == DoseIssue.UnrecognizedVehicle);
+        Assert.Contains(unknown.DoseDiagnostics, d => d.Issue == DoseIssue.UnrecognizedPreparationForm);
     }
 
     [Fact]
@@ -251,10 +257,10 @@ public sealed class EstimationTests
         product.BrandName = "AndroGel";
         product.CompoundInfo = new() { Ingredients = [new("Testosterone", "T", 10, MedicationDoseUnit.Gram)] };
         var onePercent = ProductDose(product, TransdermalGel, 50);
-        onePercent.AdministrationSite = "Arm";
+        onePercent.Administration = new() { Site = new(BodyRegion.Arm) };
         var otherProduct = BuiltInMedicationCatalog.Find("androgel-pump-1-62-percent")!.CreateMedication(_profileId);
         var otherStrength = ProductDose(otherProduct, TransdermalGel, 40.5m);
-        otherStrength.AdministrationSite = "Arm";
+        otherStrength.Administration = new() { Site = new(BodyRegion.Arm) };
         var request = Request(EstimationTarget.Testosterone) with { ParameterSetId = "Oyama" };
 
         var estimate = HormoneEstimator.Run(request, [onePercent]);
@@ -406,7 +412,7 @@ public sealed class EstimationTests
         var product = Product("E2");
         product.PatchReleaseMcgPerDay = 100;
         var patch = Patch(product, Start);
-        patch.PlannedWearHours = 24;
+        patch.Administration = new() { Patch = new(PlannedWearHours: 24) };
         var removal = Removal(patch, Start.AddHours(12));
         removal.CreatedAt = Start.AddHours(20);
         var request = Request() with { AsOf = Start.AddHours(16) };
@@ -432,9 +438,9 @@ public sealed class EstimationTests
     public void Sublingual_DefaultUsesKiraHoldTiersOnlyForE2(int minutes, double kiraFraction, double recorderFraction)
     {
         var e2 = Direct(Sublingual, "E2", 1);
-        e2.SublingualDurationMinutes = minutes;
+        e2.Administration = new() { Sublingual = new(minutes) };
         var ev = Direct(Sublingual, "EV", 1);
-        ev.SublingualDurationMinutes = minutes;
+        ev.Administration = new() { Sublingual = new(minutes) };
         var request = Request();
         var baseline = HormoneEstimator.Run(request, [e2, ev]);
         var recorder = HormoneEstimator.Run(request with { ParameterSetId = "Recorder" }, [e2, ev]);
@@ -458,7 +464,7 @@ public sealed class EstimationTests
     public void Sublingual_DefaultUsesRecorderRatesAndRespectsAnExplicitMucosalFraction()
     {
         var dose = Direct(Sublingual, "E2", 1);
-        dose.SublingualDurationMinutes = 10;
+        dose.Administration = new() { Sublingual = new(10) };
         var request = Request();
         var baseline = HormoneEstimator.Run(request, [dose]);
         var adjusted = HormoneEstimator.Run(request with
@@ -496,14 +502,13 @@ public sealed class EstimationTests
     {
         var product = BuiltInMedicationCatalog.Find("oestrogel-pump-0-06-percent")!.CreateMedication(_profileId);
         var log = ProductDose(product, TransdermalGel, 1.5m);
-        log.AdministrationSite = "Upper arm";
+        log.Administration = new() { Site = new(BodyRegion.UpperArm) };
         var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel };
         var unwashed = HormoneEstimator.Run(request, [log]);
         Assert.Equal([DoseIssue.DefaultGelAreaUsed, DoseIssue.UncertainLayeredGelExposure],
             unwashed.DoseDiagnostics.Select(diagnostic => diagnostic.Issue).ToArray());
 
-        log.GelAreaCm2 = 750;
-        log.GelWashAfterHours = 1;
+        log.Administration = log.Administration with { Gel = new(750, 1) };
         var washed = HormoneEstimator.Run(request, [log]);
         var switchNotAllowed = HormoneEstimator.Run(Request(), [log]);
         var after = Start.AddHours(4);
@@ -522,7 +527,7 @@ public sealed class EstimationTests
         product.BrandName = "Oestrogel";
         product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", 1, MedicationDoseUnit.Gram)] };
         var log = ProductDose(product, TransdermalGel, 1);
-        log.AdministrationSite = "Arm";
+        log.Administration = new() { Site = new(BodyRegion.Arm) };
         var result = HormoneEstimator.Run(Request() with { Model = EstimationModel.DualDepotWithLayeredGel }, [log]);
 
         Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(result.DoseDiagnostics).Issue);
@@ -533,8 +538,8 @@ public sealed class EstimationTests
     {
         var product = BuiltInMedicationCatalog.Find("oestrogel-pump-0-06-percent")!.CreateMedication(_profileId);
         var log = ProductDose(product, TransdermalGel, 1.5m);
-        log.AdministrationSite = "Arm";
-        log.GelAreaCm2 = 750;
+        log.Administration = new() { Site = new(BodyRegion.Arm) };
+        log.Administration = log.Administration with { Gel = new(750) };
         var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel };
         var adjustment = new RouteAdjustment("E2", TransdermalGel, "Synthetic sensitivity test");
         var at = Start.AddHours(3);
@@ -554,7 +559,7 @@ public sealed class EstimationTests
     {
         var product = BuiltInMedicationCatalog.Find("androgel-pump-1-62-percent")!.CreateMedication(_profileId);
         var log = ProductDose(product, TransdermalGel, 40.5m);
-        log.AdministrationSite = "Shoulder";
+        log.Administration = new() { Site = new(BodyRegion.Shoulder) };
         var result = HormoneEstimator.Run(Request(EstimationTarget.Testosterone), [log]);
 
         const double kAbs = .05534590723252352;
@@ -922,7 +927,7 @@ public sealed class EstimationTests
         {
             ProfileId = _profileId, TargetId = "CyproteroneAcetate", AlgorithmId = "DualDepot",
             ParameterSetId = "Oyama", ModelName = "Test", ModelVersion = "1",
-            Parameters = [new() { Name = "ExposureMultiplier", Value = 99, Unit = "1" }],
+            Parameters = [new() { Name = "ExposureMultiplier", Values = [new() { Value = 99 }], Unit = "1" }],
         };
         PkRouteAdjustment Adjustment(Guid? medicationId, decimal multiplier) => new()
         {
@@ -980,6 +985,101 @@ public sealed class EstimationTests
             preference.Settings = [invalid];
             Assert.ThrowsAny<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
         }
+    }
+
+    [Fact]
+    public void WeightHistory_UsesOnlyKnownInstantsAndPrefersMeasurements()
+    {
+        var log = Direct(IntramuscularInjection, "EV", 5);
+        var baseline = HormoneEstimator.Run(Request(), [log]);
+        log.BodyWeightKg = 80;
+        var measurement = new BodyMeasurementRecord
+        {
+            ProfileId = _profileId, Date = log.Date, Time = new(12, 0), Weight = 90, WeightUnit = MassUnit.Kilogram,
+        };
+        var simultaneous = Direct(Oral, "CPA", 1, Start.AddHours(3));
+        simultaneous.BodyWeightKg = 60;
+        var request = Request() with
+        {
+            WeightHistory =
+            [
+                measurement,
+                new() { ProfileId = _profileId, Date = log.Date, Weight = 40, WeightUnit = MassUnit.Kilogram },
+                new() { ProfileId = Guid.NewGuid(), Date = log.Date, Time = new(10, 0), Weight = 10, WeightUnit = MassUnit.Kilogram },
+                new() { ProfileId = _profileId, Date = log.Date, Time = new(13, 0), Weight = 20,
+                    WeightUnit = MassUnit.Kilogram, CreatedAt = Start.AddDays(30) },
+            ],
+        };
+        var result = HormoneEstimator.Run(request, [log, simultaneous]);
+        foreach (var (hour, weight) in new[] { (1, 80), (3, 90), (5, 90) })
+        {
+            var at = Start.AddHours(hour);
+            Assert.Equal(baseline.At(at).Exogenous * 70 / weight, result.At(at).Exogenous, 9);
+        }
+        var conflict = new BodyMeasurementRecord
+        {
+            ProfileId = _profileId, Date = log.Date, Time = measurement.Time, Weight = 95, WeightUnit = MassUnit.Kilogram,
+        };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { WeightHistory = [measurement, conflict] }, [log]));
+    }
+
+    [Fact]
+    public void SingleDoseInput_OverridesOnlyMatchingAlgorithmAndValidatesUnits()
+    {
+        var dose = Direct(Sublingual, "E2", 1);
+        var request = Request() with
+        {
+            RouteAdjustments = [new("E2", Sublingual, "Example") { FastFraction = .08 }],
+        };
+        dose.EstimationInputs = [new("external", "FastFraction", .99m)];
+        Assert.Equal(.08, Assert.Single(HormoneEstimator.Run(request, [dose]).AppliedParameters).Route.FastFraction);
+        dose.EstimationInputs.Add(new(request.Model.ToString(), "FastFraction", .12m, "1"));
+        Assert.Equal(.12, Assert.Single(HormoneEstimator.Run(request, [dose]).AppliedParameters).Route.FastFraction);
+        dose.EstimationInputs[1] = dose.EstimationInputs[1] with { Unit = "mg" };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request, [dose]));
+    }
+
+    [Theory]
+    [InlineData("Kira")]
+    [InlineData("Transmtf")]
+    public void GelCoApplication_UsesOnlyKnownReferenceFactors(string set)
+    {
+        var product = Product("E2");
+        product.BrandName = "Divigel";
+        product.CompoundInfo = new() { Ingredients = [new("Estradiol", "E2", 1, MedicationDoseUnit.Gram)] };
+        var dose = ProductDose(product, TransdermalGel, 1);
+        var request = Request() with { Model = EstimationModel.DualDepotWithLayeredGel, ParameterSetId = set };
+        foreach (var (topical, factor) in new[] { (TopicalProduct.Sunscreen, .84), (TopicalProduct.Moisturizer, 1.38) })
+        {
+            dose.Administration = new() { Site = new(BodyRegion.Thigh), Gel = new(CoApplied: topical) };
+            var result = HormoneEstimator.Run(request, [dose]);
+            Assert.Equal(factor, Assert.Single(result.AppliedParameters).ExposureMultiplier);
+        }
+        dose.Administration = new() { Site = new(BodyRegion.Thigh) };
+        var baseline = HormoneEstimator.Run(request, [dose]);
+        dose.Administration = new() { Site = new(new("external.site")), Gel = new(CoApplied: new("external")) };
+        var unknown = HormoneEstimator.Run(request, [dose]);
+        Assert.Equal(baseline.At(Start.AddHours(2)), unknown.At(Start.AddHours(2)));
+        Assert.Contains(unknown.DoseDiagnostics, d => d.Issue == DoseIssue.UnrecognizedApplicationSite);
+        Assert.Contains(unknown.DoseDiagnostics, d => d.Issue == DoseIssue.UnmodeledTopicalProduct);
+        dose.Administration = new();
+        Assert.Empty(HormoneEstimator.Run(request, [dose]).AppliedParameters);
+    }
+
+    [Fact]
+    public void DirectPatch_EstimatesFromReleaseRateWithoutLoadedMass()
+    {
+        var dose = Log(TransdermalPatch, Start);
+        dose.RecordAdministration(new()
+        {
+            Route = TransdermalPatch, Device = new("Estradiol", "E2"), Unit = MedicationDoseUnit.Patch,
+            Quantity = 1, Administration = new() { Patch = new(50) },
+        });
+        var request = Request() with { ParameterSetId = "Kira" };
+        var result = HormoneEstimator.Run(request, [dose, Removal(dose, Start.AddDays(2))]);
+        Assert.Null(Assert.Single(dose.Snapshot!.Ingredients).CompoundMassMg);
+        Assert.Equal(48, Assert.Single(result.AppliedParameters).PatchWearHours);
+        Assert.True(result.At(Start.AddDays(1)).Exogenous > 0);
     }
 
     private EstimationRequest Request(EstimationTarget hormone = EstimationTarget.Estradiol) =>

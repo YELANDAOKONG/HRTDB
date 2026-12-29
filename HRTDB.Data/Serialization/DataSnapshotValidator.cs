@@ -9,6 +9,18 @@ internal static class DataSnapshotValidator
     public static void Validate(DataSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        try
+        {
+            ValidateRecords(snapshot);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or OverflowException)
+        {
+            throw new InvalidDataException("Invalid record in the data snapshot.", error);
+        }
+    }
+
+    private static void ValidateRecords(DataSnapshot snapshot)
+    {
         if (snapshot.GeneralVersion is null || snapshot.GeneralVersion is not
             { Major: 0, Minor: 0, Patch: 0, Revision: 0 })
         {
@@ -45,9 +57,32 @@ internal static class DataSnapshotValidator
             medication.CompoundInfo?.Validate();
         }
 
+        foreach (var template in Index(snapshot.MedicationTemplates, nameof(snapshot.MedicationTemplates)).Values)
+        {
+            RequireProfile(profiles, template.ProfileId, nameof(MedicationTemplate));
+            if (string.IsNullOrWhiteSpace(template.Name))
+            {
+                Reject("MedicationTemplates", "template name is required");
+            }
+            ValidateDefinition(template.Dose, template.ProfileId);
+        }
+
+        void ValidateDefinition(DoseDefinition definition, Guid profileId)
+        {
+            if (definition.MedicationId is { } id)
+            {
+                RequireMedication(medications, id, profileId);
+            }
+            definition.Validate();
+        }
+
         foreach (var plan in snapshot.MedicationPlans)
         {
             RequireProfile(profiles, plan.ProfileId, nameof(MedicationPlan));
+            if (string.IsNullOrWhiteSpace(plan.Name) || plan.StartsOn == default || plan.EndsOn < plan.StartsOn)
+            {
+                Reject("MedicationPlans", "invalid plan dates or name");
+            }
             foreach (var dose in plan.Doses)
             {
                 if (!planDoses.TryAdd(dose.Id, (plan.ProfileId, dose)))
@@ -60,10 +95,10 @@ internal static class DataSnapshotValidator
                     Reject("MedicationPlan.Doses", "PlanDose.PlanId does not match its containing plan");
                 }
 
-                RequireMedication(medications, dose.MedicationId, plan.ProfileId);
-                if (dose.Quantity <= 0 || dose.IntervalDays < 1)
+                ValidateDefinition(dose.Dose, plan.ProfileId);
+                if (dose.Id == Guid.Empty || !dose.HasValidRecurrence())
                 {
-                    Reject("MedicationPlan.Doses", "dose quantity must be positive and interval must be at least one");
+                    Reject("MedicationPlan.Doses", "invalid identity or recurrence");
                 }
             }
         }
@@ -102,6 +137,10 @@ internal static class DataSnapshotValidator
         foreach (var report in snapshot.LabReports)
         {
             RequireProfile(profiles, report.ProfileId, nameof(LabReport));
+            if (!report.HasValidSource())
+            {
+                Reject("LabReports", "invalid report source");
+            }
             foreach (var item in report.Items)
             {
                 if (!labItems.TryAdd(item.Id, item))
@@ -122,9 +161,12 @@ internal static class DataSnapshotValidator
             }
         }
 
+        var removals = new HashSet<Guid>();
+        var occurrences = new HashSet<(Guid, DateTimeOffset)>();
         foreach (var log in snapshot.MedicationLogs)
         {
             RequireProfile(profiles, log.ProfileId, nameof(MedicationLog));
+            log.ValidateDetails();
             Medication? medication = null;
             if (log.MedicationId is Guid medicationId)
             {
@@ -133,7 +175,8 @@ internal static class DataSnapshotValidator
 
             if (log.InventoryLotId is Guid lotId)
             {
-                if (!lots.TryGetValue(lotId, out var lot) || lot.ProfileId != log.ProfileId || lot.MedicationId != log.MedicationId)
+                if (log.Status != MedicationStatus.Completed || log.StartEventId != null ||
+                    !lots.TryGetValue(lotId, out var lot) || lot.ProfileId != log.ProfileId || lot.MedicationId != log.MedicationId)
                 {
                     Reject("MedicationLogs", "InventoryLotId does not match the medication log");
                 }
@@ -142,7 +185,8 @@ internal static class DataSnapshotValidator
             if (log.PlanDoseId is Guid planDoseId)
             {
                 if (!planDoses.TryGetValue(planDoseId, out var planDose) ||
-                    planDose.ProfileId != log.ProfileId || planDose.Dose.MedicationId != log.MedicationId)
+                    planDose.ProfileId != log.ProfileId || planDose.Dose.Dose.MedicationId != log.MedicationId ||
+                    !occurrences.Add((planDoseId, log.ScheduledAt!.Value)))
                 {
                     Reject("MedicationLogs", "PlanDoseId does not match the medication log");
                 }
@@ -151,7 +195,12 @@ internal static class DataSnapshotValidator
             if (log.StartEventId is Guid startEventId)
             {
                 if (!medicationLogs.TryGetValue(startEventId, out var start) ||
-                    start.ProfileId != log.ProfileId || start.MedicationId != log.MedicationId)
+                    start.ProfileId != log.ProfileId || start.MedicationId != log.MedicationId ||
+                    start.Route != log.Route || !removals.Add(startEventId) || log.Date < start.Date ||
+                    (log.Date == start.Date && log.Time < start.Time) ||
+                    (start.EventType, log.EventType) is not
+                        ((MedicationEventType.PatchApplied, MedicationEventType.PatchRemoved) or
+                        (MedicationEventType.ImplantInserted, MedicationEventType.ImplantRemoved)))
                 {
                     Reject("MedicationLogs", "StartEventId does not match the medication log");
                 }
@@ -259,9 +308,13 @@ internal static class DataSnapshotValidator
                 }
             }
 
+            if (model.Parameters.DistinctBy(p => p.Name).Count() != model.Parameters.Count)
+            {
+                Reject("PersonalPkModels.Parameters", "duplicate parameter name");
+            }
             foreach (var parameter in model.Parameters)
             {
-                if (!pkParameterIds.Add(parameter.Id) || parameter.Id == Guid.Empty || parameter.ModelId != model.Id)
+                if (!parameter.IsValid() || !pkParameterIds.Add(parameter.Id) || parameter.Id == Guid.Empty || parameter.ModelId != model.Id)
                 {
                     Reject("PersonalPkModels.Parameters", "PkParameter IDs must be non-empty, unique, and match their containing model");
                 }
@@ -327,9 +380,8 @@ internal static class DataSnapshotValidator
 
         if (log.MedicationId is null)
         {
-            if (log.Status != MedicationStatus.Completed || log.EventType != MedicationEventType.Administration ||
-                log.InventoryLotId.HasValue || log.PlanDoseId.HasValue || log.StartEventId.HasValue ||
-                log.Snapshot is not { MedicationId: null })
+            if (log.InventoryLotId.HasValue || log.IsDoseUnknown ||
+                (requiresSnapshot && log.Snapshot is not { MedicationId: null }))
             {
                 Reject("MedicationLogs", "a direct administration has invalid references or status");
             }
@@ -339,15 +391,13 @@ internal static class DataSnapshotValidator
             Reject("MedicationLogs", "snapshot medication does not match the medication log");
         }
 
-        if (log.Route == RouteOfAdministration.Sublingual && log.Status == MedicationStatus.Completed &&
-            log.SublingualDurationMinutes is not > 0)
+        if (log.Snapshot is { } snapshot)
         {
-            Reject("MedicationLogs", "completed sublingual administrations require a positive duration");
-        }
-
-        if (log.Snapshot?.Formulation is { } formulation)
-        {
-            formulation.Validate();
+            if (snapshot.Quantity != log.Dose || snapshot.Unit != log.DoseUnit)
+            {
+                Reject("MedicationLogs", "snapshot quantity does not match the recorded dose");
+            }
+            snapshot.Validate();
         }
     }
 

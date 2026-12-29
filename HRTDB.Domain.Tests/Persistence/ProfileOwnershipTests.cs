@@ -74,7 +74,7 @@ public sealed class ProfileOwnershipTests
         var firstMedication = CreateMedication(first);
         var secondMedication = CreateMedication(second);
         var plan = new MedicationPlan { ProfileId = second.Id, Name = "Sample plan", StartsOn = _date };
-        var dose = new PlanDose { PlanId = plan.Id, MedicationId = secondMedication.Id, Unit = MedicationDoseUnit.Mg, Quantity = 1 };
+        var dose = new PlanDose { PlanId = plan.Id, Dose = new() { MedicationId = secondMedication.Id, Unit = MedicationDoseUnit.Mg, Quantity = 1 } };
         var patch = new MedicationLog
         {
             ProfileId = second.Id, MedicationId = secondMedication.Id, Date = _date, EventType = MedicationEventType.PatchApplied,
@@ -89,7 +89,7 @@ public sealed class ProfileOwnershipTests
 
         await AssertRejectedAsync(db, new PlanDose
         {
-            PlanId = plan.Id, MedicationId = firstMedication.Id, Unit = MedicationDoseUnit.Mg, Quantity = 1,
+            PlanId = plan.Id, Dose = new() { MedicationId = firstMedication.Id, Unit = MedicationDoseUnit.Mg, Quantity = 1 },
         });
         await AssertRejectedAsync(db, new InventoryLot
         {
@@ -98,7 +98,7 @@ public sealed class ProfileOwnershipTests
         await AssertRejectedAsync(db, MedicationLogEntity.FromDomain(new MedicationLog
         {
             ProfileId = first.Id, MedicationId = firstMedication.Id, Date = _date, Status = MedicationStatus.Skipped,
-            PlanDoseId = dose.Id, ScheduledAt = _instant, ScheduledDose = 1, ScheduledDoseUnit = MedicationDoseUnit.Mg,
+            PlanDoseId = dose.Id, ScheduledAt = _instant, PlannedDose = new() { MedicationId = firstMedication.Id, Quantity = 1, Unit = MedicationDoseUnit.Mg },
         }));
         await AssertRejectedAsync(db, MedicationLogEntity.FromDomain(new MedicationLog
         {

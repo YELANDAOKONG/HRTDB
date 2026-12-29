@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Newtonsoft.Json;
 
-using HRTDB.Domain;
 using HRTDB.Domain.Models;
 using MedicationLogEntity = HRTDB.Entities.Entities.MedicationLog;
 
@@ -40,9 +38,7 @@ internal sealed class MedicationConfiguration : IEntityTypeConfiguration<Medicat
         builder.Property(m => m.Notes)
                .HasMaxLength(4096);
 
-        builder.Property(m => m.CompoundInfo).HasConversion(
-            value => JsonConvert.SerializeObject(value, HrtDbSerializationSettings.Default),
-            json => JsonConvert.DeserializeObject<CompoundInfo>(json, HrtDbSerializationSettings.Default));
+        builder.OwnsOne(m => m.CompoundInfo).ConfigureFormulation("Medication");
 
         builder.HasMany<MedicationLogEntity>()
                .WithOne(l => l.Medication)

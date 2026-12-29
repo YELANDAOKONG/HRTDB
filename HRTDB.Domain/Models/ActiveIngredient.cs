@@ -10,6 +10,15 @@ public sealed record ActiveIngredient(
     MedicationDoseUnit PerUnit,
     bool IsPercent = false)
 {
+    // Storage order is local to the owner and does not affect ingredient identity.
+    internal int Position { get; init; }
+
+    public bool Equals(ActiveIngredient? other) => other is not null &&
+        SubstanceName == other.SubstanceName && SubstanceCode == other.SubstanceCode && Strength == other.Strength &&
+        PerUnit == other.PerUnit && IsPercent == other.IsPercent;
+
+    public override int GetHashCode() => HashCode.Combine(SubstanceName, SubstanceCode, Strength, PerUnit, IsPercent);
+
     // Percent is g per 100 g or g per 100 mL.
     public decimal MilligramsPerUnit() => IsPercent ? Strength * 10m : Strength;
 }

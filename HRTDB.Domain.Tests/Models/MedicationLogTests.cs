@@ -93,12 +93,12 @@ public sealed class MedicationLogTests
             MedicationId = product.Id,
             Status = MedicationStatus.Completed,
             EventType = eventType,
-            PatchReleaseMcgPerDay = overrideRate,
+            Administration = new() { Patch = overrideRate.HasValue ? new(overrideRate) : null },
         };
 
         log.CaptureDose(product);
 
-        Assert.Equal((decimal?)expectedRate, log.PatchReleaseMcgPerDay);
+        Assert.Equal((decimal?)expectedRate, log.Administration.Patch?.ReleaseMcgPerDay);
         Assert.Equal(50m, Assert.IsType<DoseSnapshot>(log.Snapshot).PatchReleaseMcgPerDay);
     }
 
@@ -152,8 +152,8 @@ public sealed class MedicationLogTests
     {
         var log = new MedicationLog();
         log.CaptureDirectDose([new("Estradiol valerate", "EV", 2m)]);
-        var scheduled = new ScheduledDose(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow,
-            RouteOfAdministration.Oral, 1m, MedicationDoseUnit.Tablet);
+        var scheduled = new ScheduledDose(Guid.NewGuid(), DateTimeOffset.UtcNow,
+            new() { MedicationId = Guid.NewGuid(), Quantity = 1m, Unit = MedicationDoseUnit.Tablet });
 
         Assert.Throws<ArgumentException>(nameof(scheduled), () => log.LinkSchedule(scheduled));
         Assert.Null(log.MedicationId);
@@ -164,18 +164,18 @@ public sealed class MedicationLogTests
     public void LinkSchedule_ScheduledQuantity_DoesNotBecomeAdministeredDose()
     {
         var scheduled = new ScheduledDose(
-            PlanDoseId: Guid.NewGuid(), MedicationId: Guid.NewGuid(),
+            PlanDoseId: Guid.NewGuid(),
             ScheduledAt: new DateTimeOffset(2025, 1, 6, 8, 0, 0, TimeSpan.Zero),
-            Route: RouteOfAdministration.Oral, Quantity: 2.5m, Unit: MedicationDoseUnit.Mg);
+            Dose: new() { MedicationId = Guid.NewGuid(), Quantity = 2.5m, Unit = MedicationDoseUnit.Mg });
         var log = new MedicationLog { Status = MedicationStatus.Deferred };
 
         log.LinkSchedule(scheduled);
 
-        Assert.Equal(scheduled.MedicationId, log.MedicationId);
+        Assert.Equal(scheduled.Dose.MedicationId, log.MedicationId);
         Assert.Equal(scheduled.PlanDoseId, log.PlanDoseId);
         Assert.Equal(scheduled.ScheduledAt, log.ScheduledAt);
-        Assert.Equal(2.5m, log.ScheduledDose);
-        Assert.Equal(MedicationDoseUnit.Mg, log.ScheduledDoseUnit);
+        Assert.Equal(2.5m, log.PlannedDose!.Quantity);
+        Assert.Equal(MedicationDoseUnit.Mg, log.PlannedDose!.Unit);
         Assert.Equal(RouteOfAdministration.Oral, log.Route);
         Assert.Equal(MedicationStatus.Deferred, log.Status);
         Assert.Null(log.Dose);
@@ -188,8 +188,8 @@ public sealed class MedicationLogTests
     {
         var medicationId = Guid.Parse("c3e5d9cd-1cf0-4deb-9faf-db0e62db92c8");
         var log = new MedicationLog { MedicationId = medicationId };
-        var scheduled = new ScheduledDose(Guid.NewGuid(), Guid.Empty,
-            new DateTimeOffset(2025, 1, 6, 8, 0, 0, TimeSpan.Zero), RouteOfAdministration.Oral, 1m, MedicationDoseUnit.Mg);
+        var scheduled = new ScheduledDose(Guid.NewGuid(), new DateTimeOffset(2025, 1, 6, 8, 0, 0, TimeSpan.Zero),
+            new() { MedicationId = Guid.Empty, Quantity = 1m, Unit = MedicationDoseUnit.Mg });
 
         Assert.Throws<ArgumentException>(nameof(scheduled), () => log.LinkSchedule(scheduled));
         Assert.Equal(medicationId, log.MedicationId);

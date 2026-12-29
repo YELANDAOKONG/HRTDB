@@ -143,17 +143,46 @@ public sealed class MedicationPlanTests
         Assert.True(scheduled.ScheduledAt.EqualsExact(new DateTimeOffset(day, dose.UtcTime, TimeSpan.Zero)));
     }
 
+    [Fact]
+    public void FixedIntervals_PreserveAnchorAndRejectMixedOrUnboundedRules()
+    {
+        var dose = DoseAt(0);
+        dose.Recurrence = RecurrenceKind.FixedInterval;
+        dose.AnchorAt = UtcAt(_startsOn, 8).ToOffset(TimeSpan.FromHours(8));
+        dose.Interval = TimeSpan.FromHours(84);
+        var plan = new MedicationPlan { StartsOn = _startsOn, Doses = [dose] };
+        Assert.Equal(UtcAt(_startsOn, 8), Assert.Single(plan.OccurrencesOn(_startsOn)).ScheduledAt);
+        Assert.Empty(plan.OccurrencesOn(_startsOn.AddDays(2)));
+        Assert.Equal(UtcAt(_startsOn.AddDays(3), 20), Assert.Single(plan.OccurrencesOn(_startsOn.AddDays(3))).ScheduledAt);
+        dose.Interval = TimeSpan.FromHours(8);
+        Assert.Equal(2, plan.OccurrencesOn(_startsOn).Count());
+        Assert.Equal(3, plan.OccurrencesOn(_startsOn.AddDays(1)).Count());
+        dose.Weekdays.Add(DayOfWeek.Monday);
+        Assert.False(dose.HasValidRecurrence());
+        dose.Weekdays.Clear();
+        dose.Interval = TimeSpan.FromSeconds(59);
+        Assert.Throws<InvalidOperationException>(() => plan.OccurrencesOn(_startsOn).ToArray());
+    }
+
+    [Fact]
+    public void DoseSources_RejectMixedOrIncompleteDefinitions()
+    {
+        var direct = new DoseDefinition { DirectIngredients = [new("Sample", null, 1)] };
+        Assert.Throws<ArgumentException>(() => (direct with { MedicationId = Guid.NewGuid() }).Validate());
+        Assert.Throws<ArgumentException>(() => (direct with { Quantity = 1 }).Validate());
+        Assert.Throws<ArgumentException>(() => (direct with { Route = RouteOfAdministration.Implant }).Validate());
+        Assert.Throws<ArgumentException>(() => (direct with { Administration = new() { Gel = new(100) } }).Validate());
+        Assert.Throws<ArgumentException>(() => new BodyRegion(" "));
+    }
+
     private static PlanDose DoseAt(int hour) => new()
     {
-        MedicationId = Guid.NewGuid(),
         UtcTime = new TimeOnly(hour, 0),
-        Route = RouteOfAdministration.Oral,
-        Quantity = 2.5m,
-        Unit = MedicationDoseUnit.Tablet,
+        Dose = new() { MedicationId = Guid.NewGuid(), Route = RouteOfAdministration.Oral, Quantity = 2.5m, Unit = MedicationDoseUnit.Tablet },
     };
 
     private static DateTimeOffset UtcAt(DateOnly day, int hour) => new(day, new TimeOnly(hour, 0), TimeSpan.Zero);
 
     private static ScheduledDose ExpectedDose(PlanDose dose, DateTimeOffset instant) =>
-        new(dose.Id, dose.MedicationId, instant, dose.Route, dose.Quantity, dose.Unit);
+        new(dose.Id, instant, dose.Dose);
 }

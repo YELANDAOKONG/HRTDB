@@ -13,6 +13,7 @@ internal sealed class LabReportConfiguration : IEntityTypeConfiguration<LabRepor
             "ReportTime IS NULL OR ReportDate IS NOT NULL"));
         builder.HasKey(r => r.Id);
         builder.HasProfile();
+        builder.Property(r => r.SourceKind).HasConversion<string>();
 
         builder.Property(r => r.Laboratory)
                .HasMaxLength(512);

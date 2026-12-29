@@ -32,6 +32,7 @@ public sealed class HrtDbContext : DbContext
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
 
+    public DbSet<MedicationTemplate> MedicationTemplates => Set<MedicationTemplate>();
     public DbSet<MedicationPlan> MedicationPlans => Set<MedicationPlan>();
     public DbSet<PlanDose> PlanDoses => Set<PlanDose>();
     public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
@@ -60,7 +61,7 @@ public sealed class HrtDbContext : DbContext
 
     private async Task PrepareMedicationChangesAsync(bool useAsync, CancellationToken cancellationToken)
     {
-        TouchSettingOwners();
+        TouchOwnedRecords();
         PrepareRecords();
         await PrepareProfileLinksAsync(useAsync, cancellationToken).ConfigureAwait(false);
         await ValidateModelChangesAsync(useAsync, cancellationToken).ConfigureAwait(false);
@@ -81,15 +82,12 @@ public sealed class HrtDbContext : DbContext
 
         foreach (var log in writes)
         {
-            if (log.DeferredUntil <= log.ScheduledAt)
-            {
-                throw new InvalidOperationException("Deferral must be later than the scheduled time.");
-            }
-
+            Entry(log).Property<Guid>("PlanMedicationKey").CurrentValue = log.MedicationId.GetValueOrDefault();
             var product = log.MedicationId is Guid medicationId
                 ? Medications.Local.FindEntry(medicationId)?.Entity ?? throw new InvalidOperationException("Medication not found.")
                 : null;
             log.CaptureDose(product);
+            log.Snapshot?.Validate();
         }
 
         var startIds = changes.Where(entry => entry.Entity.Route is
@@ -195,12 +193,19 @@ public sealed class HrtDbContext : DbContext
     }
 
     // Owned collection edits alone do not mark their parent as modified in EF.
-    private void TouchSettingOwners()
+    private void TouchOwnedRecords()
     {
-        var owners = ChangeTracker.Entries<EstimationSetting>()
-            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
-            .Select(e => (e.Metadata.FindOwnership()!.PrincipalEntityType.ClrType, e.Property<Guid>("OwnerId").CurrentValue))
-            .ToHashSet();
+        var owners = new HashSet<(Type, Guid)>();
+        foreach (var entry in ChangeTracker.Entries().Where(e => e.Metadata.IsOwned() &&
+                     e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var type = entry.Metadata;
+            while (type.FindOwnership() is { } ownership)
+            {
+                type = ownership.PrincipalEntityType;
+            }
+            owners.Add((type.ClrType, (Guid)entry.Property("OwnerId").CurrentValue!));
+        }
         if (owners.Count == 0)
         {
             return;
@@ -245,12 +250,21 @@ public sealed class HrtDbContext : DbContext
                         throw new ArgumentException("Invalid plan dates.");
                     break;
                 case PlanDose dose:
-                    if (dose.IntervalDays < 1 || dose.Quantity <= 0 || dose.EffectiveThrough < dose.EffectiveFrom ||
-                        dose.Weekdays.Any(d => !Enum.IsDefined(d)))
-                        throw new ArgumentException("Invalid plan dose or recurrence.");
+                    if (!dose.HasValidRecurrence())
+                    {
+                        throw new ArgumentException("Invalid recurrence.");
+                    }
+                    dose.Dose.Validate();
                     break;
-                case MedicationLog { PlanDoseId: not null } log when log.ScheduledAt is null || log.ScheduledDose is null:
-                    throw new ArgumentException("A linked dose requires its scheduled time and quantity.", nameof(log));
+                case MedicationTemplate template:
+                    Require(template.Name);
+                    template.Dose.Validate();
+                    break;
+                case MedicationLog log:
+                    log.ValidateDetails();
+                    break;
+                case LabReport report when !report.HasValidSource():
+                    throw new ArgumentException("Invalid report source.");
                 case InventoryLot lot:
                     if (lot.LowStockThreshold < 0 || lot.OpenedOn > lot.ExpiresOn ||
                         lot.Entries.DistinctBy(item => item.Id).Count() != lot.Entries.Count)
@@ -290,7 +304,10 @@ public sealed class HrtDbContext : DbContext
                     entry.Property("CanonicalCode").CurrentValue = PkRouteAdjustment.NormalizeCode(adjustment.CompoundCode);
                     break;
                 case PkParameter parameter:
-                    Require(parameter.Name, parameter.Unit);
+                    if (!parameter.IsValid())
+                    {
+                        throw new ArgumentException("Invalid parameter dimensions or incomplete values.");
+                    }
                     break;
                 case PkObservation point:
                     Require(point.Unit);
@@ -470,6 +487,18 @@ public sealed class HrtDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Owned<DoseDefinition>();
+        modelBuilder.Owned<AdministrationDetails>();
+        modelBuilder.Owned<AdministrationSite>();
+        modelBuilder.Owned<DeviceContent>();
+        modelBuilder.Owned<GelDetails>();
+        modelBuilder.Owned<SublingualDetails>();
+        modelBuilder.Owned<PatchDetails>();
+        modelBuilder.Owned<DoseSnapshot>();
+        modelBuilder.Owned<IngredientDose>();
+        modelBuilder.Owned<CompoundInfo>();
+        modelBuilder.Owned<ActiveIngredient>();
+        modelBuilder.Owned<IngredientAmount>();
         // Apply all IEntityTypeConfiguration<T> classes in this assembly automatically.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HrtDbContext).Assembly);
 

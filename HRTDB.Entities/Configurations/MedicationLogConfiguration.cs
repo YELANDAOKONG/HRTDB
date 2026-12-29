@@ -1,8 +1,7 @@
-using HRTDB.Domain;
-using Newtonsoft.Json;
-using HRTDB.Entities.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+using HRTDB.Entities.Entities;
 
 namespace HRTDB.Entities.Configurations;
 
@@ -14,10 +13,8 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
         {
             table.HasCheckConstraint("CK_EventDose", """
                 CASE WHEN Status IN ('Missed', 'Skipped', 'Deferred', 'Cancelled') THEN
-                    EventType = 'Administration' AND StartEventId IS NULL AND Snapshot IS NULL
+                    EventType = 'Administration' AND StartEventId IS NULL AND SnapshotName IS NULL
                     AND Dose IS NULL AND DoseUnit IS NULL AND NOT IsDoseEstimated AND NOT IsDoseUnknown
-                    AND AdministrationSite IS NULL AND GelAreaCm2 IS NULL AND GelWashAfterHours IS NULL
-                    AND SublingualDurationMinutes IS NULL
                 WHEN Status = 'Completed' THEN CASE EventType
                     WHEN 'Administration' THEN Route NOT IN ('TransdermalPatch', 'Implant')
                         AND (IsDoseUnknown OR (Dose IS NOT NULL AND CAST(Dose AS REAL) > 0
@@ -34,17 +31,17 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 END ELSE 0 END
                 """);
             table.HasCheckConstraint("CK_ScheduledDose", """
-                ((ScheduledDose IS NULL AND ScheduledDoseUnit IS NULL) OR
-                    (ScheduledDose IS NOT NULL AND CAST(ScheduledDose AS REAL) > 0 AND ScheduledDoseUnit IS NOT NULL))
+                ((PlanDoseId IS NULL) = (ScheduledAt IS NULL))
                 AND ((Status = 'Deferred' AND DeferredUntil IS NOT NULL)
                     OR (Status <> 'Deferred' AND DeferredUntil IS NULL))
-                AND (Status <> 'Completed' OR (StartEventId IS NULL) = (Snapshot IS NOT NULL))
+                AND (Status <> 'Completed' OR (StartEventId IS NULL) = (SnapshotName IS NOT NULL))
                 """);
             table.HasCheckConstraint("CK_MedicationSource", $"""
                 (MedicationId IS NOT NULL OR
-                    (Status = 'Completed' AND EventType = 'Administration' AND PlanDoseId IS NULL AND NOT IsDoseUnknown))
+                    ((Status = 'Completed' OR PlanDoseId IS NOT NULL) AND NOT IsDoseUnknown))
+                AND (PlanDoseId IS NULL OR PlanMedicationKey IS coalesce(MedicationId, '{Guid.Empty:D}'))
                 AND CASE WHEN EventType IN ('PatchApplied', 'PatchRemoved', 'ImplantInserted', 'ImplantRemoved')
-                    THEN {nameof(MedicationLog.DeviceMedicationId)} IS MedicationId
+                    THEN {nameof(MedicationLog.DeviceMedicationId)} IS coalesce(MedicationId, '{Guid.Empty:D}')
                     ELSE {nameof(MedicationLog.DeviceMedicationId)} = '{Guid.Empty:D}' END
                 """);
             table.HasCheckConstraint("CK_InventoryLotUsage", """
@@ -59,23 +56,40 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
                 StartEventId IS NULL OR
                 (StartEventId <> Id AND Dose IS NULL AND DoseUnit IS NULL AND NOT IsDoseEstimated)
                 """);
-            table.HasCheckConstraint("CK_AdministrationDetails", """
-                (PatchReleaseMcgPerDay IS NULL OR (EventType = 'PatchApplied' AND CAST(PatchReleaseMcgPerDay AS REAL) > 0))
-                AND (PlannedWearHours IS NULL OR (EventType = 'PatchApplied' AND CAST(PlannedWearHours AS REAL) > 0))
-                AND (GelAreaCm2 IS NULL OR (Route = 'TransdermalGel' AND CAST(GelAreaCm2 AS REAL) > 0))
-                AND (GelWashAfterHours IS NULL OR (Route = 'TransdermalGel' AND CAST(GelWashAfterHours AS REAL) >= 0))
-                AND (SublingualDurationMinutes IS NULL OR (Route = 'Sublingual' AND CAST(SublingualDurationMinutes AS REAL) > 0))
-                AND (Status <> 'Completed' OR Route <> 'TransdermalGel'
-                    OR length(trim(coalesce(AdministrationSite, ''), char(9,10,11,12,13,32))) > 0)
-                AND (Status <> 'Completed' OR Route <> 'Sublingual' OR SublingualDurationMinutes IS NOT NULL)
+            table.HasCheckConstraint("CK_AdministrationDetails", DoseConfiguration.DetailConstraint + """
+                 AND ((EventType IN ('Administration', 'PatchApplied', 'ImplantInserted') AND Status = 'Completed')
+                     OR (SiteRegion IS NULL AND GelAreaCm2 IS NULL AND GelWashAfterHours IS NULL AND CoApplied IS NULL
+                         AND SublingualDurationMinutes IS NULL AND PatchReleaseMcgPerDay IS NULL AND PlannedWearHours IS NULL))
                 """);
+            table.HasCheckConstraint("CK_Weight", "BodyWeightKg IS NULL OR CAST(BodyWeightKg AS REAL) > 0");
+        });
+        builder.OwnsOne(l => l.Administration).ConfigureDetails();
+        builder.Navigation(l => l.Administration).IsRequired();
+        builder.OwnsOne(l => l.PlannedDose).ConfigureDose("ScheduledDoseDefinitions");
+        builder.OwnsMany(l => l.EstimationInputs, inputs =>
+        {
+            inputs.ToTable("DoseEstimationInputs");
+            inputs.WithOwner().HasForeignKey("OwnerId");
+            inputs.HasKey("OwnerId", "AlgorithmId", "Name");
         });
         builder.HasProfile();
         builder.Property(l => l.Status).HasConversion<string>();
-        builder.Property(l => l.ScheduledDoseUnit).HasConversion<string>();
-        builder.Property(l => l.Snapshot).HasConversion(
-            value => JsonConvert.SerializeObject(value, HrtDbSerializationSettings.Default),
-            json => JsonConvert.DeserializeObject<Domain.Models.DoseSnapshot>(json, HrtDbSerializationSettings.Default));
+        builder.OwnsOne(l => l.Snapshot, snapshot =>
+        {
+            snapshot.WithOwner().HasForeignKey("OwnerId");
+            snapshot.Property(s => s.GenericName).HasColumnName("SnapshotName").IsRequired();
+            snapshot.Property(s => s.Unit).HasConversion<string>();
+            snapshot.OwnsOne(s => s.Formulation).ConfigureFormulation("DoseSnapshot");
+            snapshot.OwnsMany(s => s.Ingredients, items =>
+            {
+                items.ToTable("DoseIngredientAmounts");
+                items.WithOwner().HasForeignKey("OwnerId");
+                items.Property<int>("Position").ValueGeneratedNever();
+                items.HasKey("OwnerId", "Position");
+                items.OwnsOne(i => i.Conversion).WithOwner().HasForeignKey("OwnerId", "Position");
+            });
+            snapshot.Navigation(s => s.Ingredients).HasField("_ingredients").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
         builder.Property(l => l.EventType).HasConversion<string>();
 
         // Relationship fixup must use the setter to keep the device key in sync.

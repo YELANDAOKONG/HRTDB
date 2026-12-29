@@ -64,11 +64,17 @@ public sealed class DomainPersistenceTests
         var journal = new JournalRecord { ProfileId = profile.Id, Date = date, MoodScore = 0.5 };
         var marker = new LabMarker { ProfileId = profile.Id, Code = "TEST", DisplayName = "Sample marker", DefaultUnit = LabUnit.PgPerMl };
         var item = new LabItem { MarkerId = marker.Id, Value = 40, Unit = LabUnit.PgPerMl, CalibrationReview = CalibrationReview.Reviewed };
-        var report = new LabReport { ProfileId = profile.Id, CollectionDate = date, ReportDate = date, Items = [item] };
+        item.SourceLine = "Example original result";
+        var report = new LabReport
+        {
+            ProfileId = profile.Id, CollectionDate = date, ReportDate = date, Items = [item],
+            SourceKind = RecordSourceKind.DocumentExtraction, SourceText = "Example original report",
+            Location = "Lab", AssayMethod = "Example method",
+        };
         var plan = new MedicationPlan
         {
             ProfileId = profile.Id, Name = "Sample plan", StartsOn = date,
-            Doses = [new PlanDose { MedicationId = product.Id, UtcTime = new TimeOnly(8, 0), Quantity = 1, Unit = MedicationDoseUnit.Tablet }],
+            Doses = [new PlanDose { UtcTime = new TimeOnly(8, 0), Dose = new() { MedicationId = product.Id, Quantity = 1, Unit = MedicationDoseUnit.Tablet } }],
         };
         var scheduledDose = Assert.Single(plan.OccurrencesOn(date));
         var plannedLog = new MedicationLog { ProfileId = profile.Id, Date = date, Status = MedicationStatus.Deferred };
@@ -87,7 +93,7 @@ public sealed class DomainPersistenceTests
             ProfileId = profile.Id, ModelName = "Sample model", ModelVersion = "1", MarkerId = marker.Id,
             RouteAdjustments = [new PkRouteAdjustment { CompoundCode = "E2", MedicationId = product.Id, Source = "Sample" }],
             FittedAt = offsetTime, FitMethod = "Sample method",
-            Parameters = [new PkParameter { Name = "rate", Value = 1, Unit = "1/h" }],
+            Parameters = [new PkParameter { Name = "rate", Values = [new() { Value = 1 }], Unit = "1/h" }],
             Observations = [new PkObservation { LabItemId = item.Id, CollectedAt = offsetTime, Observed = 40, Predicted = 35, Unit = "pg/mL" }],
         };
 
@@ -122,10 +128,15 @@ public sealed class DomainPersistenceTests
         Assert.Null(storedReport.CollectionTime);
         Assert.Null(storedReport.ReportTime);
         var storedItem = Assert.Single(storedReport.Items);
+        Assert.Equal(report.SourceKind, storedReport.SourceKind);
+        Assert.Equal(report.SourceText, storedReport.SourceText);
+        Assert.Equal(report.Location, storedReport.Location);
+        Assert.Equal(report.AssayMethod, storedReport.AssayMethod);
+        Assert.Equal(item.SourceLine, storedItem.SourceLine);
         Assert.Equal(report.Id, storedItem.ReportId);
         Assert.Equal(marker.Id, storedItem.MarkerId);
         Assert.NotNull(storedItem.ReviewedAt);
-        Assert.Equal(product.Id, Assert.Single((await db.MedicationPlans.SingleAsync()).OccurrencesOn(date)).MedicationId);
+        Assert.Equal(product.Id, Assert.Single((await db.MedicationPlans.SingleAsync()).OccurrencesOn(date)).Dose.MedicationId);
         var storedLog = (await db.MedicationLogs
             .Where(row => row.DeferredUntil > deferredUntil.AddTicks(-1))
             .OrderBy(row => row.DeferredUntil)
@@ -137,7 +148,7 @@ public sealed class DomainPersistenceTests
         Assert.Equal(deferredUntil, storedLog.DeferredUntil);
         Assert.Equal(TimeSpan.Zero, storedLog.DeferredUntil!.Value.Offset);
         Assert.Null(storedLog.Time);
-        Assert.Equal(scheduledDose.Quantity, storedLog.ScheduledDose);
+        Assert.Equal(scheduledDose.Dose.Quantity, storedLog.PlannedDose!.Quantity);
         var storedLot = await db.InventoryLots.SingleAsync();
         Assert.Equal(10m, storedLot.Remaining);
         Assert.True(Assert.Single(storedLot.Entries).RecordedAt.EqualsExact(now));
@@ -152,6 +163,7 @@ public sealed class DomainPersistenceTests
         Assert.Equal(product.Id, Assert.Single(storedModel.RouteAdjustments).MedicationId);
         Assert.Equal(model.Id, Assert.Single(storedModel.Parameters).ModelId);
         Assert.Equal(TimeSpan.Zero, storedModel.FittedAt!.Value.Offset);
+        Assert.Equal(1, Assert.Single(storedModel.Parameters.Single().Values).Value);
         var storedObservation = Assert.Single(storedModel.Observations);
         Assert.Equal(item.Id, storedObservation.LabItemId);
         Assert.True(storedObservation.CollectedAt.EqualsExact(now));
@@ -159,6 +171,8 @@ public sealed class DomainPersistenceTests
         var error = await Assert.ThrowsAsync<SqliteException>(() => db.MedicationLogs
             .Where(log => log.Id == storedLog.Id).ExecuteUpdateAsync(set => set.SetProperty(log => log.MedicationId, (Guid?)null)));
         Assert.Contains("CK_MedicationSource", error.Message);
+        storedModel.Parameters.Single().Values[0] = new() { Value = 2 };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
     }
 
     [Fact]

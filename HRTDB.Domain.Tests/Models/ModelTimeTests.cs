@@ -98,7 +98,7 @@ public sealed class ModelTimeTests
     {
         var utc = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
         var offset = utc.ToOffset(TimeSpan.FromHours(-5));
-        var dose = new ScheduledDose(Guid.NewGuid(), Guid.NewGuid(), offset, RouteOfAdministration.Oral, 1m, MedicationDoseUnit.Mg);
+        var dose = new ScheduledDose(Guid.NewGuid(), offset, new() { MedicationId = Guid.NewGuid(), Quantity = 1m, Unit = MedicationDoseUnit.Mg });
         var stock = new StockEntry(Guid.NewGuid(), offset, StockAction.Receipt, 1m);
 
         Assert.True(dose.ScheduledAt.EqualsExact(utc));

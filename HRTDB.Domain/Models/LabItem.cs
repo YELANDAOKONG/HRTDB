@@ -24,6 +24,9 @@ public class LabItem : TrackedRecord
     /// <summary>Unit in which <see cref="Value"/> is expressed.</summary>
     public LabUnit? Unit { get; set; }
 
+    /// <summary>Optional original line containing this result.</summary>
+    public string? SourceLine { get; set; }
+
     /// <summary>Original result including any comparator or qualitative finding.</summary>
     public string? ReportedValue { get; set; }
     public string? ReportedUnit { get; set; }

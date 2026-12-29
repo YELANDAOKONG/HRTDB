@@ -24,6 +24,7 @@ internal static class ConcentrationEngine
         var request = new EstimationRequest(preference.ProfileId, target, input.AsOf, input.BodyWeightKg,
             algorithm, calibration, preference.MarkerId)
         {
+            WeightHistory = [.. input.WeightHistory ?? []],
             ParameterSetId = preference.ParameterSetId,
             RouteAdjustments = [.. (model?.RouteAdjustments ?? []).Where(a => a.ArchivedAt is null).Select(Adjustment)],
         };

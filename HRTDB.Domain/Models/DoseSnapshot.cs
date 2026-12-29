@@ -8,8 +8,40 @@ namespace HRTDB.Domain.Models;
 public sealed record DoseSnapshot(
     Guid? MedicationId, string GenericName, string? BrandName, string? SubstanceCode,
     string? DosageForm, bool IsCompounded, CompoundInfo? Formulation, decimal? PatchReleaseMcgPerDay,
-    decimal? Quantity, MedicationDoseUnit? Unit, ImmutableList<IngredientDose> Ingredients)
+    decimal? Quantity, MedicationDoseUnit? Unit, IReadOnlyList<IngredientDose> Ingredients)
 {
+    private DoseSnapshot() : this(null, string.Empty, null, null, null, false, null, null, null, null, []) { }
+
+    private List<IngredientDose> _ingredients = OrderedCopy(Ingredients);
+    public IReadOnlyList<IngredientDose> Ingredients
+    {
+        get => _ingredients.OrderBy(i => i.Position).ToArray();
+        init => _ingredients = OrderedCopy(value);
+    }
+
+    private static List<IngredientDose> OrderedCopy(IEnumerable<IngredientDose> values) =>
+        [.. values.Select((item, index) => item with
+        {
+            Position = index,
+            Conversion = item.Conversion is null ? null : item.Conversion with { },
+        })];
+
+    internal DoseSnapshot Copy() => this with { Formulation = Formulation?.Copy(), Ingredients = Ingredients };
+
+    public void Validate()
+    {
+        Formulation?.Validate();
+        var values = Ingredients;
+        if (values.Count == 0 || PatchReleaseMcgPerDay is <= 0 || values.Any(item =>
+            item.Conversion is { MolecularWeight: <= 0 } or { ParentMolecularWeight: <= 0 } ||
+            item.ActiveEquivalentMg != (item.CompoundMassMg.HasValue
+                ? item.Conversion?.ParentMassMg(item.CompoundMassMg.Value) : null)) ||
+            !values.SequenceEqual(WithDose(Quantity, Unit).Ingredients))
+        {
+            throw new ArgumentException("The snapshot does not match its formulation or conversion.");
+        }
+    }
+
     public string? ProductCode { get; init; }
 
     public static DoseSnapshot Capture(Medication product, decimal? quantity, MedicationDoseUnit? unit)
@@ -22,6 +54,20 @@ public sealed record DoseSnapshot(
             ProductCode = product.ProductCode,
         };
         return snapshot.WithDose(quantity, unit);
+    }
+
+    internal static DoseSnapshot CaptureDevice(DeviceContent content, MedicationDoseUnit unit, decimal? release)
+    {
+        if (string.IsNullOrWhiteSpace(content.Name) || content.LoadedMassMg is <= 0 ||
+            unit is not (MedicationDoseUnit.Patch or MedicationDoseUnit.Implant))
+        {
+            throw new ArgumentException("Invalid device content.", nameof(content));
+        }
+
+        var ingredient = CreateIngredient(content.Name, content.Code, content.LoadedMassMg,
+            MedicationDoseConverter.GetHormoneMass(content.Code));
+        return new DoseSnapshot(null, content.Name, null, content.Code, null, false, null, release,
+            1, unit, [ingredient]);
     }
 
     internal static DoseSnapshot CaptureDirect(CompoundInfo formulation, decimal quantity, MedicationDoseUnit unit)
@@ -65,6 +111,12 @@ public sealed record DoseSnapshot(
         {
             if (Formulation is null)
             {
+                if (Unit is MedicationDoseUnit.Patch or MedicationDoseUnit.Implant && unit == Unit &&
+                    quantity == 1 && Quantity == 1 && Ingredients.Count == 1 &&
+                    !string.IsNullOrWhiteSpace(Ingredients[0].Name) && Ingredients[0].CompoundMassMg is not <= 0)
+                {
+                    return this;
+                }
                 if (quantity.HasValue || Quantity.HasValue || Unit.HasValue || Ingredients.Count == 0 ||
                     Ingredients.Any(item => string.IsNullOrWhiteSpace(item.Name) || item.CompoundMassMg is null or <= 0))
                 {
@@ -84,6 +136,7 @@ public sealed record DoseSnapshot(
 
         var results = ImmutableList.CreateBuilder<IngredientDose>();
         var ingredients = Formulation?.Ingredients;
+        var original = Ingredients;
         decimal? directMg = unit switch
         {
             MedicationDoseUnit.Mg => quantity,
@@ -117,12 +170,12 @@ public sealed record DoseSnapshot(
             throw new ArgumentException("The administered quantity cannot be converted for every ingredient.", nameof(unit));
         }
 
-        return this with { Quantity = quantity, Unit = unit, Ingredients = results.ToImmutable() };
+        return this with { Formulation = Formulation?.Copy(), Quantity = quantity, Unit = unit, Ingredients = results.ToImmutable() };
 
         void Add(string name, string? code, decimal? mass)
         {
-            var conversion = Ingredients.Count > results.Count
-                ? Ingredients[results.Count].Conversion
+            var conversion = original.Count > results.Count
+                ? original[results.Count].Conversion
                 : MedicationDoseConverter.GetHormoneMass(code);
             results.Add(CreateIngredient(name, code, mass, conversion));
         }

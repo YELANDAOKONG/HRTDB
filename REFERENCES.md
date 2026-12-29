@@ -95,9 +95,11 @@ The [Androcur SmPC, section 5.2](https://www.medicines.org.uk/emc/product/15996/
 
 To isolate a difference, keep the history, model and calibration fixed and change only the set; then keep the set fixed and change only the model; then enable calibration with the same set and model. For example, the five source sets share the same dual-depot EV release rates: the increase from Transmtf's exposure coefficient `0.0623` to Kira's `0.078` raises the modeled IM EV curve by about 25% everywhere, without changing its shape. For oral EV, the additional transit used by the HRTDB baseline changes the shape itself. These are pointwise comparisons against source-derived equations, not end-to-end reproductions of upstream applications or independent clinical validation.
 
-For IM estradiol cypionate, the five source sets use only oil-depot kinetics. A product snapshot must identify a supported oil vehicle or the labeled 5 mg/mL Depo-Estradiol preparation. Ingredient-only entries with no recorded vehicle report `AssumedOilVehicle`; an identified aqueous suspension is unsupported. The original `HRTDB` baseline retains its previous matching rules.
+For IM estradiol cypionate, the five source sets use only oil-depot kinetics. The Depo-Estradiol preset specifies an oil solution. A known incompatible vehicle or form excludes the dose. A custom vehicle ID leaves the reference curve unchanged and emits a diagnostic. The estimator reports `AssumedOilVehicle` whenever it applies oil kinetics without an explicit oil ID. A saved product with no vehicle ID is unsupported by these sets.
 
-### Parameter applicability and evidence
+The Transmtf and Kira layered gel implementations use the `gelCoApplicationFactor` values from their respective `pk.ts` modules. The factors multiply modeled exposure after resolving gel kinetics. A custom product has a neutral factor and produces a diagnostic. These are implementation comparisons, without independent clinical validation.
+
+### Parameter applicability### Parameter applicability and evidence
 
 | Formulation | Source and limits |
 | --- | --- |
