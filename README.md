@@ -18,7 +18,7 @@
 | `HRTDB` | Umbrella package referencing the domain, catalog, persistence, estimation, and cryptography libraries. |
 | `HRTDB.Domain` | Core domain models, medication substance definitions, unit conversions, and serialization settings. |
 | `HRTDB.Catalog` | Offline directory of common HRT products and their labeled strengths. |
-| `HRTDB.Estimation` | E2 and testosterone concentration estimation and calibration, independent of persistence. |
+| `HRTDB.Estimation` | E2 and total testosterone estimation and calibration, derived free testosterone, oral CPA and BICA concentrations, independent of persistence. |
 | `HRTDB.Entities` | Entity Framework Core mappings, SQLite integration, and `HrtDbContext`. |
 | `HRTDB.Cryptography` | Hybrid cryptography and encryption primitives built on Bouncy Castle. |
 | `HRTDB.Cryptography.Tests` | Unit tests for cryptographic algorithms, encodings, and key generation. |
@@ -64,7 +64,11 @@ Use `HRTDB.Estimation.Core.HormoneEstimator.Run` with one profile's dose snapsho
 
 When upgrading from the flat `HRTDB.Estimation` namespace, import `HRTDB.Estimation.Core` for the estimator, request and result. Add the `Calibration`, `Parameters` or `Diagnostics` subnamespace for types you use from those groups, then rebuild your application.
 
-Without an explicit endogenous baseline the curve represents only the modeled contribution of recorded doses. Calibration requires a baseline assumption and the ID of the matching total-hormone lab marker. `AmplitudeAndAbsorption` keeps the population absorption rate when samples cannot distinguish kinetics from a change in amplitude. Check dose and lab diagnostics before interpreting a partial estimate. A historical run needs record versions available at its cutoff; the current database does not reconstruct older revisions. A forecast uses known doses only, and wear estimated from a patch plan is flagged.
+For E2 and total testosterone, set an explicit endogenous baseline to obtain a total concentration alongside the contribution from recorded doses. Calibration requires a baseline assumption and the ID of the matching total-hormone lab marker. `AmplitudeAndAbsorption` keeps the population absorption rate when samples cannot distinguish kinetics from a change in amplitude. Check dose and lab diagnostics before interpreting a partial estimate. A historical run needs record versions available at its cutoff; the current database does not reconstruct older revisions. A forecast uses known doses only, and wear estimated from a patch plan is flagged.
+
+The default `HRTDB` and `Oyama` sets support oral cyproterone acetate (CPA) and bicalutamide (BICA). Request each compound separately with `Hormone.CyproteroneAcetate` or `Hormone.Bicalutamide`. Both use the recorded compound mass in mg and return ng/mL. Choose `CalibrationMethod.None`, omit the lab marker, and omit the baseline or set it to zero. With complete history, the total equals the modeled drug contribution. These curves estimate drug exposure independently of E2 and T. They do not predict testosterone suppression.
+
+For total testosterone results, `result.FreeTestosteroneAt(at)` returns calculated free testosterone in ng/dL. An absent baseline or incomplete history yields `null`. Use `EstimationResult.FreeTestosterone(totalNgPerDl, shbgNmolPerL, albuminGPerDl)` for a measured total. Both methods default to SHBG of 30 nmol/L and albumin of 4.3 g/dL. Supply measured values to override these assumptions.
 
 Select population priors independently of the model and calibration with `EstimationRequest.ParameterSetId`, for example `"Kira"`. See `HRTDB.Estimation.Parameters.ParameterCatalog.AvailableSets` for the registered IDs. Omitting the selection uses the `HRTDB` baseline. There is no fallback to another set or model when the selected set does not cover a preparation. The result reports `ParameterSet` metadata and `AppliedParameters` per modeled ingredient, including resolved rates, exposure adjustments, and patch or gel inputs. Run-wide amplitude is reported separately.
 

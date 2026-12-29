@@ -805,6 +805,58 @@ public sealed class EstimationTests
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == mismatched.Items[0].Id && sample.Disposition == LabDisposition.MismatchedReport);
     }
 
+    [Theory]
+    [InlineData(Hormone.CyproteroneAcetate, "CPA", 100, 3, 284.9988856537512)]
+    [InlineData(Hormone.CyproteroneAcetate, "CPA", 100, 72, 21.396698149005772)]
+    [InlineData(Hormone.Bicalutamide, "BICA", 50, 31, 266.71629422188744)]
+    [InlineData(Hormone.Bicalutamide, "BICAL", 50, 72, 228.35572764619926)]
+    public void OralAntiandrogen_MatchesOyama(Hormone hormone, string code, int mass, int hours, double expected)
+    {
+        var dose = Direct(Oral, code, mass);
+        var request = Request(hormone) with { ParameterSetId = "Oyama", LabMarkerId = null };
+        var result = HormoneEstimator.Run(request, [dose, Direct(Oral, "EV", 2)]);
+        Assert.Equal(LabUnit.NgPerMl, result.Unit);
+        Assert.Empty(result.DoseDiagnostics);
+        Assert.Single(result.AppliedParameters);
+        Assert.Equal(0, result.At(Start).Exogenous);
+        Assert.Equal(expected, result.At(Start.AddHours(hours)).Total!.Value, 8);
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { ParameterSetId = "Recorder" }, [dose]));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { Calibration = CalibrationMethod.Amplitude, Baseline = 0, LabMarkerId = _markerId }, [dose]));
+        Assert.Throws<InvalidOperationException>(() => result.FreeTestosteroneAt(Start));
+    }
+
+    [Fact]
+    public void OralAntiandrogen_SumsOnlyMatchingIngredientsAndReportsGaps()
+    {
+        var request = Request(Hormone.CyproteroneAcetate) with { LabMarkerId = null };
+        var mixed = Log(Oral, Start);
+        mixed.CaptureDirectDose([new IngredientAmount("EV", "EV", 2), new IngredientAmount("CPA", "CPA", 1)]);
+        var estradiol = HormoneEstimator.Run(Request(), [mixed]);
+        Assert.Equal("EV", Assert.Single(estradiol.AppliedParameters).Route.CompoundCode);
+        Assert.Empty(estradiol.DoseDiagnostics);
+        var result = HormoneEstimator.Run(request, [mixed, Direct(Oral, "CPA", 1), Direct(Oral, "BICA", 50),
+            Direct(Sublingual, "CPA", 1, Start.AddHours(4))]);
+        Assert.Equal(5.699977713075024, result.At(Start.AddHours(3)).Total!.Value, 8);
+        Assert.Null(result.At(Start.AddHours(5)).Total);
+        Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(result.DoseDiagnostics).Issue);
+    }
+
+    [Fact]
+    public void FreeTestosterone_RequiresTotalAndUsesBindingProteins()
+    {
+        var request = Request(Hormone.Testosterone);
+        Assert.Null(HormoneEstimator.Run(request, []).FreeTestosteroneAt(Start));
+        var result = HormoneEstimator.Run(request with { Baseline = 500 }, []);
+        Assert.Equal(10.85157189862764, result.FreeTestosteroneAt(Start)!.Value, 9);
+        var gap = Direct(Oral, "T", 1);
+        gap.IsDoseUnknown = true;
+        Assert.Null(HormoneEstimator.Run(request with { Baseline = 500 }, [gap]).FreeTestosteroneAt(Start));
+        Assert.Equal(8.743516297038306, EstimationResult.FreeTestosterone(500, 45, 4), 9);
+        Assert.Equal(0, EstimationResult.FreeTestosterone(0));
+        Assert.Throws<ArgumentException>(() => EstimationResult.FreeTestosterone(500, -1));
+        Assert.Throws<ArgumentException>(() => EstimationResult.FreeTestosterone(double.NaN));
+    }
+
     private EstimationRequest Request(Hormone hormone = Hormone.Estradiol) =>
         new(_profileId, hormone, Start.AddDays(28), 70, EstimationModel.DualDepot, CalibrationMethod.None, _markerId);
 

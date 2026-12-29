@@ -3,5 +3,7 @@ namespace HRTDB.Estimation.Core;
 public enum Hormone
 {
     Estradiol,
-    Testosterone
+    Testosterone,
+    CyproteroneAcetate,
+    Bicalutamide
 }

@@ -59,6 +59,7 @@ public static class ParameterCatalog
             },
             _ => entry,
         }),
+        .. ReferenceParameterSets.OralAntiandrogens(),
         Injection("EU", Hormone.Estradiol, 1, .00082, 0, 2, .41, .542, Transmtf),
         Injection("TC", Hormone.Testosterone, .35, .008, .0009, .06, .03, .06775603562678995,
             Subcutaneous, SubcutaneousInjection),
@@ -92,6 +93,7 @@ public static class ParameterCatalog
     internal static string? CanonicalCompoundCode(string? code) => code?.Trim().ToUpperInvariant() switch
     {
         "EEN" => "EN",
+        "BICAL" => "BICA",
         var normalized => normalized
     };
 

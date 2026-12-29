@@ -39,7 +39,13 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
                     p.SlowRate * rateScale, p.SlowTransitRate ?? (p.Route == RouteOfAdministration.Sublingual ? 0 : p.HydrolysisRate),
                     p.EliminationRate));
 
-        var unitsPerMgPerLiter = p.Hormone == Hormone.Estradiol ? 1e6 : 1e5;
+        var unitsPerMgPerLiter = p.Hormone switch
+        {
+            Hormone.Estradiol => 1e6,
+            Hormone.Testosterone => 1e5,
+            Hormone.CyproteroneAcetate or Hormone.Bicalutamide => 1e3,
+            _ => throw new ArgumentOutOfRangeException(nameof(Parameters)),
+        };
         return amount * ExposureMultiplier * unitsPerMgPerLiter / p.LitersPerKg / bodyWeightKg;
     }
 

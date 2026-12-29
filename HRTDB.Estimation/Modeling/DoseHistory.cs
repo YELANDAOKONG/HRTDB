@@ -35,7 +35,14 @@ internal sealed class DoseHistory
         _adjustments = adjustments;
         var cutoff = request.AsOf;
         var cutoffDate = DateOnly.FromDateTime(cutoff.UtcDateTime);
-        var parentCode = request.Hormone == Hormone.Estradiol ? "E2" : "T";
+        var parentCode = request.Hormone switch
+        {
+            Hormone.Estradiol => "E2",
+            Hormone.Testosterone => "T",
+            Hormone.CyproteroneAcetate => "CPA",
+            Hormone.Bicalutamide => "BICA",
+            _ => throw new ArgumentOutOfRangeException(nameof(request)),
+        };
         var entries = medicationLogs.Where(log => log.ProfileId == request.ProfileId)
             .OrderBy(log => log.Date).ThenBy(log => log.Time).ThenBy(log => log.Id).ToArray();
         if (entries.Select(log => log.Id).Distinct().Count() != entries.Length)
@@ -153,7 +160,7 @@ internal sealed class DoseHistory
         var parent = ingredient.Conversion?.ParentCode ?? MedicationDoseConverter.GetHormoneMass(code)?.ParentCode;
         return parent is not null ? parent == parentCode
             : code is null || MedicationCatalog.Find(code) is not { } substance ||
-                parentCode == "E2" && (substance.Code is "PEP" or "EMP");
+                substance.Code == parentCode || parentCode == "E2" && (substance.Code is "PEP" or "EMP");
     }
 
     private void AddDose(EstimationModel model, MedicationLog log, IngredientDose ingredient, DateTimeOffset at,
@@ -187,7 +194,9 @@ internal sealed class DoseHistory
             return;
         }
 
-        if (log.IsDoseUnknown || log.IsDoseEstimated || ingredient.ActiveEquivalentMg is not > 0)
+        var amount = parameters.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide
+            ? ingredient.CompoundMassMg : ingredient.ActiveEquivalentMg;
+        if (log.IsDoseUnknown || log.IsDoseEstimated || amount is not > 0)
         {
             RecordGap(log, DoseIssue.UnknownOrEstimatedMass, code);
             return;
@@ -204,7 +213,7 @@ internal sealed class DoseHistory
             _diagnostics.Add(new(log.Id, DoseIssue.AssumedOilVehicle, code));
         }
 
-        var mass = (double)ingredient.ActiveEquivalentMg.Value;
+        var mass = (double)amount.Value;
         if (log.Route == RouteOfAdministration.TransdermalGel)
         {
             AddGel(model, log, at, parameters, mass, adjustment);

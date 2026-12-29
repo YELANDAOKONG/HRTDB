@@ -44,12 +44,41 @@ public sealed class EstimationResult
     public ImmutableArray<AppliedDoseParameters> AppliedParameters { get; }
     public ImmutableArray<LabDiagnostic> LabDiagnostics { get; }
 
+    /// <summary>Vermeulen free T in ng/dL. Requires a complete total T including an explicit baseline.</summary>
+    public double? FreeTestosteroneAt(DateTimeOffset at, double shbgNmolPerL = 30, double albuminGPerDl = 4.3)
+    {
+        if (Request.Hormone != Hormone.Testosterone)
+        {
+            throw new InvalidOperationException("Free testosterone requires a testosterone request.");
+        }
+
+        return At(at).Total is { } total ? FreeTestosterone(total, shbgNmolPerL, albuminGPerDl) : null;
+    }
+
+    /// <summary>Vermeulen binding calculation. Total and free testosterone are both in ng/dL.</summary>
+    public static double FreeTestosterone(double totalNgPerDl, double shbgNmolPerL = 30, double albuminGPerDl = 4.3)
+    {
+        if (!double.IsFinite(totalNgPerDl) || totalNgPerDl < 0 || !double.IsFinite(shbgNmolPerL) ||
+            shbgNmolPerL < 0 || !double.IsFinite(albuminGPerDl) || albuminGPerDl < 0)
+        {
+            throw new ArgumentException("Concentrations must be finite and nonnegative.");
+        }
+
+        // Oyama features/testosterone.ts, with the positive root rationalized near zero.
+        var total = totalNgPerDl / 28.84;
+        var a = 1 + 3.6e-5 * (albuminGPerDl * 1e10 / 66500);
+        var b = a + shbgNmolPerL - total;
+        var root = Math.Sqrt(b * b + 4 * a * total);
+        return 28.84 * (b >= 0 ? 2 * total / (root + b) : (root - b) / (2 * a));
+    }
+
     /// <summary>Evaluate at an exact instant. After the cutoff only the known administrations are projected.</summary>
     public ConcentrationEstimate At(DateTimeOffset at)
     {
+        var baseline = Request.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide ? 0 : Request.Baseline;
         var incomplete = _history.IsIncompleteAt(at);
         var exogenous = Amplitude * _history.At(at, DepotAbsorption);
-        return new(at.ToUniversalTime(), exogenous, incomplete ? null : Request.Baseline + exogenous,
+        return new(at.ToUniversalTime(), exogenous, incomplete ? null : baseline + exogenous,
             incomplete, _history.UsesPlannedWearAt(at));
     }
 }

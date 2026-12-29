@@ -42,7 +42,7 @@ internal static class ReferenceParameterSets
                 SublingualRoute(Kira, "EV", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004)],
             KiraHoldTiers, LayeredGelRoute(Kira), NamedGels(Kira)),
         new(new("Oyama", "Oyama's HRT Tracker", "Oyama e019def",
-                "E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
+                "Oral CPA and BICA, E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
             OyamaEntries(), standardTiers),
         new(new("Featherline", "Featherline", "Featherline 41490a5",
                 "Active E2 runtime priors only. Fixed default sublingual fraction, labeled patches and first-order gel."),
@@ -65,6 +65,23 @@ internal static class ReferenceParameterSets
         Injection("EU", Hormone.Estradiol, 0, .00082, .00082, 2, .41, .542, source),
     ];
 
+    // Oyama src/domain/transfem/{cpa,bica}-oral.ts. CPA shares one input rate
+    // across two elimination phases. BICA uses the simulation volume from constants.ts.
+    internal static ImmutableArray<RouteParameters> OralAntiandrogens()
+    {
+        var terminalRate = Math.Log(2) / 43.9;
+        const double fastWeight = 5.2786;
+        var slowWeight = (14 / (.0035 * 60) - fastWeight / .25) * terminalRate;
+        return
+        [
+            new("CPA", Hormone.CyproteroneAcetate, Oral, .5, .5, .5, 0, terminalRate,
+                2 * .88 * fastWeight, 2 * .88 * slowWeight, 0, 14, Oyama) { FastEliminationRate = .25 },
+            // Absorption rate solves log(ka/ke)/(ka-ke) = 31 hours.
+            new("BICA", Hormone.Bicalutamide, Oral, 1, .10256574386709566, 0, 0,
+                Math.Log(2) / (5.8 * 24), 1, 0, 0, 2.295, Oyama),
+        ];
+    }
+
     private static ImmutableArray<RouteParameters> OyamaEntries()
     {
         const double tDepotElimination = .035;
@@ -75,6 +92,7 @@ internal static class ReferenceParameterSets
         var te = Injection("TE", Hormone.Testosterone, .4, .035, .008, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
         return
         [
+            .. OralAntiandrogens(),
             .. e2Depot.Where(entry => entry.CompoundCode != "EU"),
             Injection("EU", Hormone.Estradiol, .08, .006, .0022, .012, .041, .04, Oyama),
             tc, te, Injection("TU", Hormone.Testosterone, 0, tuRelease, tuRelease, .036, tDepotElimination, .043, Oyama, litersPerKg: 1),

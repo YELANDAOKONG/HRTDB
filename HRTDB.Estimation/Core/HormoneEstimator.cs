@@ -37,10 +37,23 @@ public static class HormoneEstimator
 
         var parameterSet = ParameterCatalog.Find(request.ParameterSetId)
             ?? throw new ArgumentException("Provide a registered parameter set ID.", nameof(request));
+        if (request.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide &&
+            (request.Calibration != CalibrationMethod.None || request.LabMarkerId is not null ||
+             request.Baseline is not (null or 0) || !parameterSet.Entries.Any(entry => entry.Hormone == request.Hormone)))
+        {
+            throw new ArgumentException("Oral antiandrogens require HRTDB or Oyama, zero baseline and no lab fitting.", nameof(request));
+        }
+
         var adjustments = ValidateAdjustments(request, parameterSet);
         request = request with { AsOf = request.AsOf.ToUniversalTime() };
         var history = new DoseHistory(request, medicationLogs, parameterSet, adjustments);
-        var unit = request.Hormone == Hormone.Estradiol ? LabUnit.PgPerMl : LabUnit.NgPerDl;
+        var unit = request.Hormone switch
+        {
+            Hormone.Estradiol => LabUnit.PgPerMl,
+            Hormone.Testosterone => LabUnit.NgPerDl,
+            Hormone.CyproteroneAcetate or Hormone.Bicalutamide => LabUnit.NgPerMl,
+            _ => throw new ArgumentOutOfRangeException(nameof(request)),
+        };
         var labs = LabEvidence.Collect(request, history, labReports ?? [], unit);
         var fit = CalibrationSolver.Fit(request, history, labs);
         var results = labs.ToBuilder();
