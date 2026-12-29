@@ -27,7 +27,8 @@ public sealed record RouteAdjustment(string CompoundCode, RouteOfAdministration 
             ValidMultiplier(HydrolysisRateMultiplier) && ValidMultiplier(EliminationRateMultiplier) &&
             ValidMultiplier(ExposureMultiplier) && ValidMultiplier(GelPenetrationMultiplier) &&
             ValidMultiplier(GelSurfaceLossMultiplier) &&
-            (FastFraction is null || FastFraction is >= 0 and <= 1 && parameters.SlowRate > 0) &&
+            (FastFraction is null || FastFraction is >= 0 and <= 1 && parameters.SlowRate > 0 &&
+                (ParameterCatalog.IsDepot(Route) || Route == RouteOfAdministration.Sublingual)) &&
             (AbsorptionRateMultiplier == 1 || layeredGel || parameters.FastRate > 0 || parameters.SlowRate > 0) &&
             (HydrolysisRateMultiplier == 1 || parameters.HydrolysisRate > 0 || parameters.SlowTransitRate is > 0) &&
             (layeredGel || GelPenetrationMultiplier == 1 && GelSurfaceLossMultiplier == 1);

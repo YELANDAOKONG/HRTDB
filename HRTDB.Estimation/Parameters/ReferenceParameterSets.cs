@@ -26,16 +26,18 @@ internal static class ReferenceParameterSets
             [.. recorderEntries.Select(entry => entry is { CompoundCode: "EC", Route: IntramuscularInjection }
                 ? entry with { RequiresOilVehicle = true } : entry)], standardTiers),
         new(new("Transmtf", "Transmtf HRT Tracker", "Transmtf 8c9abdd",
-                "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T."),
-            [.. EstradiolDepots(Transmtf, eb: .1092, ev: .0623, ec: .1173, en: .12),
+                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T."),
+            [.. VendorAntiandrogens(Transmtf),
+                .. EstradiolDepots(Transmtf, eb: .1092, ev: .0623, ec: .1173, en: .12),
                 EstradiolRoute(Transmtf, "E2", Oral, .32, .03), EstradiolRoute(Transmtf, "EV", Oral, .05, .03),
                 EstradiolRoute(Transmtf, "E2", TransdermalPatch, 0, 1),
                 SublingualRoute(Transmtf, "E2", .11, .32),
                 SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
             standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
         new(new("Kira", "Kira HRT Tracker", "Kira d9967b0",
-                "E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T or low-weight volume correction."),
-            [.. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
+                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T or low-weight volume correction."),
+            [.. VendorAntiandrogens(Kira),
+                .. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
                 EstradiolRoute(Kira, "E2", TransdermalPatch, 0, 1),
                 SublingualRoute(Kira, "E2", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004),
@@ -64,6 +66,23 @@ internal static class ReferenceParameterSets
         Injection("EN", Hormone.Estradiol, .05, .001, .005, .015, .041, en, source),
         Injection("EU", Hormone.Estradiol, 0, .00082, .00082, 2, .41, .542, source),
     ];
+
+    // Transmtf and Kira use the same CPA_2COMP_PK and BICA_PK.
+    private static ImmutableArray<RouteParameters> VendorAntiandrogens(string source)
+    {
+        const double alpha = .20;
+        const double beta = .01579;
+        const double k21 = .04;
+        // Central response to absorbed CPA decomposes into two elimination phases.
+        const double fastWeight = (alpha - k21) / (alpha - beta);
+        return
+        [
+            new("CPA", Hormone.CyproteroneAcetate, Oral, fastWeight, .60, .60, 0, beta,
+                .88, .88, 0, 2.666, source) { FastEliminationRate = alpha },
+            new("BICA", Hormone.Bicalutamide, Oral, 1, .10, 0, 0, Math.Log(2) / (5.8 * 24),
+                1, 0, 0, 0, source) { FixedVolumeLiters = 50.2 },
+        ];
+    }
 
     // Oyama src/domain/transfem/{cpa,bica}-oral.ts. CPA shares one input rate
     // across two elimination phases. BICA uses the simulation volume from constants.ts.

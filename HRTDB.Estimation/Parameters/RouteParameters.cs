@@ -10,6 +10,9 @@ public sealed record RouteParameters(string CompoundCode, Hormone Hormone, Route
     double LitersPerKg, string Source, string? BrandName = null, decimal? StrengthMg = null,
     MedicationDoseUnit? StrengthUnit = null, decimal? PatchReleaseMcgPerDay = null)
 {
+    /// <summary>Absolute apparent volume in liters. When set, LitersPerKg is unused.</summary>
+    public double? FixedVolumeLiters { get; init; }
+
     /// <summary>Defaults to the shared elimination rate.</summary>
     public double? FastEliminationRate { get; init; }
 

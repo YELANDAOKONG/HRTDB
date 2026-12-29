@@ -84,7 +84,8 @@ internal sealed class DoseHistory
 
             if (log.EventType is PatchRemoved or ImplantRemoved)
             {
-                if (log.EventType == PatchRemoved && log.Status == MedicationStatus.Completed &&
+                if (request.Hormone is Hormone.Estradiol or Hormone.Testosterone &&
+                    log.EventType == PatchRemoved && log.Status == MedicationStatus.Completed &&
                     !HasUnverifiableVersion(log, cutoff) &&
                     (log.StartEventId is not { } startId || !starts.Contains(startId)))
                 {

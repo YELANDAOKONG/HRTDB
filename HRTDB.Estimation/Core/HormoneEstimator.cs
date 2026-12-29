@@ -41,7 +41,7 @@ public static class HormoneEstimator
             (request.Calibration != CalibrationMethod.None || request.LabMarkerId is not null ||
              request.Baseline is not (null or 0) || !parameterSet.Entries.Any(entry => entry.Hormone == request.Hormone)))
         {
-            throw new ArgumentException("Oral antiandrogens require HRTDB or Oyama, zero baseline and no lab fitting.", nameof(request));
+            throw new ArgumentException("Oral antiandrogens require a supported parameter set, zero baseline and no lab fitting.", nameof(request));
         }
 
         var adjustments = ValidateAdjustments(request, parameterSet);

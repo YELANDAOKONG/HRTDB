@@ -66,12 +66,32 @@ Select a parameter set by ID alone. A set contains the full numerical priors for
 | --- | --- |
 | `HRTDB` | Mixed baseline: Recorder E2/T, Recorder T depot rates halved for TC/TE SC using Oyama's rule, and Transmtf EU and named layered gel priors. Sublingual E2 uses Kira hold-time fractions with Recorder kinetics. Sublingual EV keeps its existing hold-time fractions, and oral EV keeps its additional transit step. |
 | `Recorder` | E2/T IM esters, oral E2/EV and lagged TLANDO, E2/EV sublingual, first-order gels, and labeled patches. Oral EV uses the Bateman kernel dispatched by `PKcore.swift`, even though its parameter resolver supplies a hydrolysis rate. HRTDB does not reproduce the source's gel area response or total-load patch fallback. |
-| `Transmtf` | E2 IM esters, oral and sublingual E2/EV, labeled patches and named layered gels, including Divigel 1 mg/g. Unlike Recorder, sublingual EV uses a transit step on both branches. No T or first-order gel curve in the selected population path. |
-| `Kira` | [Vendor population PK](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/d9967b0f620f7076a94e354ea9893ab7be0a8c85/src/pk/vendor/pk.ts): E2 IM exposure `0.078` for EB/EV/EC/EN, slower oral absorption, a separate rapid mucosal decline and a small recycling term. Labeled patches and named layered gels (including Divigel). The aqueous EC variant, low-weight volume adjustment and co-applied products are not ported. |
+| `Transmtf` | Oral CPA and BICA, E2 IM esters, oral and sublingual E2/EV, labeled patches and named layered gels, including Divigel 1 mg/g. Unlike Recorder, sublingual EV uses a transit step on both branches. No T or first-order gel curve in the selected population path. |
+| `Kira` | [Vendor population PK](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/d9967b0f620f7076a94e354ea9893ab7be0a8c85/src/pk/vendor/pk.ts): oral CPA and BICA, E2 IM exposure `0.078` for EB/EV/EC/EN, slower oral absorption, a separate rapid mucosal decline and a small recycling term. Labeled patches and named layered gels (including Divigel). The aqueous EC variant, low-weight volume adjustment and co-applied products are not ported. |
 | `Oyama` | [Population defaults](https://github.com/SmirnovaOyama/Oyama-s-HRT-Tracker/blob/e019def4b4714993059d9c6ade3ce01ace192e52/src/domain/constants.ts): oral CPA and BICA, E2 and T depots, TC/TE SC, E2/EV oral and sublingual, E2 first-order gel, AndroGel 1%, and labeled E2/Androderm 4 mg/day patches. Uses the reference clearance values, not the upstream age and allometric corrections. HRTDB uses recorded hold-time tiers, not Oyama's continuous hold-to-fraction mapping. |
 | `Featherline` | [Active E2 simulation](https://github.com/mkx173/Featherline/blob/41490a59bf8b756177c7549788e698f454b7df22/app/src/main/java/com/mkx/hrttracker/model/pk/PkSimulation.kt): E2 IM, oral and sublingual, first-order gel and labeled patch priors. Sublingual uses the source's fixed default mucosal fraction of `0.08`; HRTDB still requires a recorded hold time. The dormant T constants are not offered as a working source. |
 
+### Oral antiandrogens
+
 The HRTDB and Oyama sets use Oyama's `src/domain/transfem/cpa-oral.ts` and `bica-oral.ts` with the distribution volumes in `constants.ts` and the ng/mL conversion in `simulation/runSimulation.ts`. CPA uses two elimination phases with shared absorption. The upstream CPA fit uses single-dose data. Its authors flag potential underestimation at low doses and report no multiple-dose validation. BICA uses the optional single-compartment model with the simulation's fixed 2.295 L/kg volume. HRTDB selects BICA explicitly by compound. The free testosterone calculation follows `features/testosterone.ts` and the default binding protein inputs in `simulation/runSimulation.ts`. It uses the complete total T at the query time, including the caller's baseline.
+
+Transmtf and Kira share the vendor equations in `pk.ts`. For CPA, the two central-compartment weights are (α − k21) / (α − β) and its complement, with a common absorption rate of 0.6/h. For BICA, the volume is 50.2 L at every weight. Both implementations use the recorded tablet mass and report ng/mL. The two vendor implementations share a source and provide one comparison model.
+
+Synthetic checks at 70 kg, evaluated at exact times in ng/mL. For repeated doses the sample is 24 hours after the last dose.
+
+| Input | HRTDB / Oyama | Transmtf / Kira |
+| --- | ---: | ---: |
+| CPA 100 mg, 3 h | 285.00 | 285.80 |
+| CPA 2 mg, 1.6 h | 4.89 | 4.97 |
+| CPA 10 mg every 24 h, 28 doses | 14.71 | 14.32 |
+| BICA 50 mg, 31 h | 266.72 | 851.05 |
+| BICA 50 mg every 24 h, 60 doses | 2544.41 | 8146.45 |
+
+The [Androcur SmPC, section 5.2](https://www.medicines.org.uk/emc/product/15996/smpc) reports a peak near 285 ng/mL at three hours following 100 mg. The [Dianette SmPC, section 5.2](https://www.medicines.org.uk/emc/product/1122/smpc) reports 15 ng/mL at 1.6 hours for that combination product. Both models substantially underestimate the latter reference point.
+
+[CASODEX Table 3](https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dfee4fe7-8478-4a3e-925d-00be3cd0ab67) describes the active R-enantiomer. The mean single-dose peak is 768 ng/mL and the mean time to peak is 31.3 h. The label gives 0.320 L/h apparent clearance in healthy males. Oyama derives its volume using 0.8 L/h. The label's steady-state mean of 8939 ng/mL comes from a separate patient population and is not a specified 24-hour trough. These comparisons check scale and model assumptions. They do not establish individual accuracy.
+
+### Comparing parameter sets
 
 To isolate a difference, keep the history, model and calibration fixed and change only the set; then keep the set fixed and change only the model; then enable calibration with the same set and model. For example, the five source sets share the same dual-depot EV release rates: the increase from Transmtf's exposure coefficient `0.0623` to Kira's `0.078` raises the modeled IM EV curve by about 25% everywhere, without changing its shape. For oral EV, the additional transit used by the HRTDB baseline changes the shape itself. These are pointwise comparisons against source-derived equations, not end-to-end reproductions of upstream applications or independent clinical validation.
 

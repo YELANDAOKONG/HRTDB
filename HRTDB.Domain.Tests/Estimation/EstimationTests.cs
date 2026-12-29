@@ -825,6 +825,48 @@ public sealed class EstimationTests
         Assert.Throws<InvalidOperationException>(() => result.FreeTestosteroneAt(Start));
     }
 
+    // Reference values from Oyama runSimulation and the Transmtf/Kira pk.ts kernels.
+    [Theory]
+    [InlineData("HRTDB", 284.9988856537512, 14.709283122050923, 266.71629422188744, 2544.405661035239)]
+    [InlineData("Oyama", 284.9988856537512, 14.709283122050923, 266.71629422188744, 2544.405661035239)]
+    [InlineData("Transmtf", 285.7974316979632, 14.323094355698817, 851.0538215111225, 8146.451470177394)]
+    [InlineData("Kira", 285.7974316979632, 14.323094355698817, 851.0538215111225, 8146.451470177394)]
+    public void OralModels_MatchSingleAndRepeatedDoses(string set, double cpaPeak, double cpaDay28,
+        double bicaPeak, double bicaDay60)
+    {
+        var cpa = Request(Hormone.CyproteroneAcetate) with
+        {
+            ParameterSetId = set, LabMarkerId = null, AsOf = Start.AddDays(60),
+        };
+        var bica = cpa with { Hormone = Hormone.Bicalutamide };
+        double Estimate(EstimationRequest request, string code, int mass, int count, double hours)
+        {
+            var doses = Enumerable.Range(0, count).Select(day => Direct(Oral, code, mass, Start.AddDays(day)));
+            return HormoneEstimator.Run(request, doses).At(Start.AddHours(hours)).Total!.Value;
+        }
+
+        Assert.Equal(cpaPeak, Estimate(cpa, "CPA", 100, 1, 3), 8);
+        var cpaLow = set is "Transmtf" or "Kira" ? 4.97145470572695 : 4.891177484837635;
+        Assert.Equal(cpaLow, Estimate(cpa, "CPA", 2, 1, 1.6), 8);
+        Assert.Equal(cpaDay28, Estimate(cpa, "CPA", 10, 28, 28 * 24), 8);
+        Assert.Equal(bicaPeak, Estimate(bica, "BICA", 50, 1, 31), 8);
+        Assert.Equal(bicaDay60, Estimate(bica, "BICA", 50, 60, 60 * 24), 8);
+        var expected = set is "Transmtf" or "Kira" ? bicaPeak : bicaPeak * 70 / 90;
+        Assert.Equal(expected, Estimate(bica with { BodyWeightKg = 90 }, "BICA", 50, 1, 31), 8);
+    }
+
+    [Fact]
+    public void OralAntiandrogen_IgnoresUnmatchedPatchRemovalAndRejectsFractionOverride()
+    {
+        var request = Request(Hormone.CyproteroneAcetate) with { LabMarkerId = null };
+        var removal = Removal(Log(TransdermalPatch, Start), Start);
+        var result = HormoneEstimator.Run(request, [Direct(Oral, "CPA", 100), removal]);
+        Assert.Empty(result.DoseDiagnostics);
+        Assert.NotNull(result.At(Start.AddHours(3)).Total);
+        var adjustment = new RouteAdjustment("CPA", Oral, "Test") { FastFraction = 1 };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with { RouteAdjustments = [adjustment] }, []));
+    }
+
     [Fact]
     public void OralAntiandrogen_SumsOnlyMatchingIngredientsAndReportsGaps()
     {

@@ -46,7 +46,8 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
             Hormone.CyproteroneAcetate or Hormone.Bicalutamide => 1e3,
             _ => throw new ArgumentOutOfRangeException(nameof(Parameters)),
         };
-        return amount * ExposureMultiplier * unitsPerMgPerLiter / p.LitersPerKg / bodyWeightKg;
+        var volumeLiters = p.FixedVolumeLiters ?? p.LitersPerKg * bodyWeightKg;
+        return amount * ExposureMultiplier * unitsPerMgPerLiter / volumeLiters;
     }
 
     private double RateScale(double depotAbsorption) => ParameterCatalog.IsDepot(Parameters.Route) ? depotAbsorption : 1;
