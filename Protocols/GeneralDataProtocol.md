@@ -1,6 +1,6 @@
 # HRTDB General Data Protocol
 
-**Status: Draft.** The current protocol version is `0.0.0.0`. Earlier forms of this draft are not compatibility targets; validate against the schema below, not just the version tuple.
+**Draft version `0.0.0.0`.** Validate the complete schema below. Earlier draft layouts are outside the scope of this specification.
 
 This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, and BSON represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
@@ -27,6 +27,7 @@ A JSON or YAML file contains exactly one root mapping encoded as UTF-8 without a
 | `Uuid` | Hyphenated hexadecimal UUID string in `8-4-4-4-12` form. Write lowercase; accept either hex case and compare by UUID value. BSON also uses a string, not a binary UUID subtype. |
 | `Date` | Gregorian date string, `YYYY-MM-DD`, with year 0001–9999 and no time or offset. |
 | `Time` | Time-of-day string, `HH:mm:ss.fffffff` (24-hour clock, exactly seven fractional digits, no offset). |
+| `TimeSpan` | Invariant .NET constant-format duration string in all three formats. Write `[d.]hh:mm:ss[.fffffff]` for positive intervals, omitting zero days and a zero fraction. For example, 84 hours is `"3.12:00:00"`. Each fractional tick is 100 ns. |
 | `DateTimeOffset` | Gregorian instant string `YYYY-MM-DDTHH:mm:ss.fffffffZ` in BSON; in JSON/YAML use `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, with one to seven fractional digits when present. Writers emit UTC with `Z`. JSON/YAML readers also accept `±HH:mm` within ±14 hours and normalize to UTC without changing the instant. Both the input time and its UTC equivalent must fall in years 0001–9999. |
 | `Bytes` | Canonical standard Base64 string (RFC 4648), with required padding where applicable, zero unused pad bits, and no whitespace in JSON/YAML. BSON uses the BSON binary type with generic subtype `0x00`. Reject noncanonical encodings. |
 | Enum name | String matching a token in [Enumerations](#enumerations), including case. BSON uses a string. |
@@ -42,6 +43,7 @@ Medication log, measurement, journal, and lab collection and report date/time pa
 | `Profiles` | `Profile[]` |
 | `Medications` | `Medication[]` |
 | `MedicationLogs` | `MedicationLog[]` |
+| `MedicationTemplates` | `MedicationTemplate[]` |
 | `MedicationPlans` | `MedicationPlan[]` |
 | `InventoryLots` | `InventoryLot[]` |
 | `LabMarkers` | `LabMarker[]` |
@@ -70,13 +72,14 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | --- | --- |
 | `Profile` | `DisplayName: String?`, `DateOfBirth: Date?`, `Agab: BiologicalSex?`, `HrtType: HrtType?`, `HrtStartDate: Date?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Notes: String?` |
 | `Medication` | `ProfileId: Uuid`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `PatchReleaseMcgPerDay: Decimal?`, `Category: MedicationCategory`, `CommonRoutes: RouteOfAdministration[]`, `IsCompounded: Boolean`, `CompoundInfo: CompoundInfo?`, `Notes: String?` |
-| `MedicationLog` | `ProfileId: Uuid`, `MedicationId: Uuid?`, `InventoryLotId: Uuid?`, `Date: Date`, `Time: Time?`, `IsTimestampEstimated: Boolean`, `EventType: MedicationEventType`, `StartEventId: Uuid?`, `AdministrationSite: String?`, `GelAreaCm2: Decimal?`, `GelWashAfterHours: Decimal?`, `SublingualDurationMinutes: Decimal?`, `PatchReleaseMcgPerDay: Decimal?`, `PlannedWearHours: Decimal?`, `Status: MedicationStatus`, `PlanDoseId: Uuid?`, `ScheduledAt: DateTimeOffset?`, `DeferredUntil: DateTimeOffset?`, `ScheduledDose: Decimal?`, `ScheduledDoseUnit: MedicationDoseUnit?`, `Snapshot: DoseSnapshot?`, `SourceApp: String?`, `ExternalId: String?`, `Dose: Decimal?`, `DoseUnit: MedicationDoseUnit?`, `IsDoseEstimated: Boolean`, `IsDoseUnknown: Boolean`, `Route: RouteOfAdministration`, `Notes: String?` |
+| `MedicationLog` | `ProfileId: Uuid`, `MedicationId: Uuid?`, `InventoryLotId: Uuid?`, `Date: Date`, `Time: Time?`, `IsTimestampEstimated: Boolean`, `EventType: MedicationEventType`, `StartEventId: Uuid?`, `Administration: AdministrationDetails`, `BodyWeightKg: Decimal?`, `EstimationInputs: DoseEstimationInput[]`, `Status: MedicationStatus`, `PlanDoseId: Uuid?`, `ScheduledAt: DateTimeOffset?`, `DeferredUntil: DateTimeOffset?`, `PlannedDose: DoseDefinition?`, `Snapshot: DoseSnapshot?`, `SourceApp: String?`, `ExternalId: String?`, `Dose: Decimal?`, `DoseUnit: MedicationDoseUnit?`, `IsDoseEstimated: Boolean`, `IsDoseUnknown: Boolean`, `Route: RouteOfAdministration`, `Notes: String?` |
+| `MedicationTemplate` | `ProfileId: Uuid`, `Name: String`, `Dose: DoseDefinition` |
 | `MedicationPlan` | `ProfileId: Uuid`, `Name: String`, `StartsOn: Date`, `EndsOn: Date?`, `Doses: PlanDose[]` |
-| `PlanDose` | `PlanId: Uuid`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `Quantity: Decimal`, `Unit: MedicationDoseUnit`, `UtcTime: Time`, `IntervalDays: Int32`, `Weekdays: DayOfWeek[]`, `EffectiveFrom: Date?`, `EffectiveThrough: Date?` |
+| `PlanDose` | `PlanId: Uuid`, `Dose: DoseDefinition`, `Recurrence: RecurrenceKind`, `AnchorAt: DateTimeOffset?`, `Interval: TimeSpan?`, `UtcTime: Time`, `IntervalDays: Int32`, `Weekdays: DayOfWeek[]`, `EffectiveFrom: Date?`, `EffectiveThrough: Date?` |
 | `InventoryLot` | `ProfileId: Uuid`, `MedicationId: Uuid`, `BatchNumber: String?`, `ExpiresOn: Date?`, `OpenedOn: Date?`, `Unit: MedicationDoseUnit`, `LowStockThreshold: Decimal?`, `Entries: StockEntry[]` |
 | `LabMarker` | `ProfileId: Uuid?`, `Code: String`, `DisplayName: String`, `DefaultUnit: LabUnit?`, `CustomUnit: String?`, `Category: LabMarkerCategory`, `IsBuiltIn: Boolean` |
-| `LabReport` | `ProfileId: Uuid`, `CollectionDate: Date`, `CollectionTime: Time?`, `ReportDate: Date?`, `ReportTime: Time?`, `Specimen: String?`, `SourceApp: String?`, `ExternalId: String?`, `Laboratory: String?`, `Notes: String?`, `Items: LabItem[]` |
-| `LabItem` | `ReportId: Uuid`, `MarkerId: Uuid`, `Value: Decimal?`, `Unit: LabUnit?`, `ReportedValue: String?`, `ReportedUnit: String?`, `ReferenceRangeText: String?`, `AssayMethod: String?`, `DetectionLimit: Decimal?`, `QuantificationLimit: Decimal?`, `CalibrationReview: CalibrationReview`, `ReviewedAt: DateTimeOffset?`, `ReviewNotes: String?`, `RefRangeLow: Decimal?`, `RefRangeHigh: Decimal?`, `IsAbnormal: Boolean?`, `Notes: String?` |
+| `LabReport` | `ProfileId: Uuid`, `CollectionDate: Date`, `CollectionTime: Time?`, `ReportDate: Date?`, `ReportTime: Time?`, `Specimen: String?`, `SourceKind: RecordSourceKind?`, `OtherSource: String?`, `Location: String?`, `AssayMethod: String?`, `SourceText: String?`, `SourceApp: String?`, `ExternalId: String?`, `Laboratory: String?`, `Notes: String?`, `Items: LabItem[]` |
+| `LabItem` | `ReportId: Uuid`, `MarkerId: Uuid`, `Value: Decimal?`, `Unit: LabUnit?`, `SourceLine: String?`, `ReportedValue: String?`, `ReportedUnit: String?`, `ReferenceRangeText: String?`, `AssayMethod: String?`, `DetectionLimit: Decimal?`, `QuantificationLimit: Decimal?`, `CalibrationReview: CalibrationReview`, `ReviewedAt: DateTimeOffset?`, `ReviewNotes: String?`, `RefRangeLow: Decimal?`, `RefRangeHigh: Decimal?`, `IsAbnormal: Boolean?`, `Notes: String?` |
 | `BodyMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `BustUnit: LengthUnit?`, `Underbust: Decimal?`, `UnderbustUnit: LengthUnit?`, `Waist: Decimal?`, `WaistUnit: LengthUnit?`, `Hips: Decimal?`, `HipsUnit: LengthUnit?`, `Notes: String?` |
 | `GeneralMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Type: GeneralMeasurementType`, `Value: Decimal`, `Unit: GeneralMeasurementUnit`, `Notes: String?` |
 | `JournalRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Title: String?`, `MoodScore: Double?`, `Content: String?` |
@@ -87,13 +90,27 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `EstimationPreference` | `ProfileId: Uuid`, `TargetId: String`, `AlgorithmId: String`, `ParameterSetId: String`, `PersonalPkModelId: Uuid?`, `MarkerId: Uuid?`, `CalibrationMethodId: String`, `Settings: EstimationSetting[]` |
 | `PersonalPkModel` | `ProfileId: Uuid`, `TargetId: String`, `AlgorithmId: String`, `ParameterSetId: String`, `SeriesId: Uuid`, `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MarkerId: Uuid?`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `RouteAdjustments: PkRouteAdjustment[]`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
 | `PkRouteAdjustment` | `ModelId: Uuid`, `CompoundCode: String`, `Route: RouteOfAdministration`, `MedicationId: Uuid?`, `Source: String`, `Settings: EstimationSetting[]` |
-| `PkParameter` | `ModelId: Uuid`, `Name: String`, `Value: Decimal`, `Unit: String` |
+| `PkParameter` | `ModelId: Uuid`, `Name: String`, `Unit: String?`, `Shape: ParameterShape`, `Rows: Int32`, `Columns: Int32`, `Values: PkParameterValue[]` |
 | `PkObservation` | `ModelId: Uuid`, `LabItemId: Uuid`, `CollectedAt: DateTimeOffset`, `Observed: Decimal`, `Predicted: Decimal`, `Unit: String`, `Residual: Decimal` |
 
 | Nested value | Members |
 | --- | --- |
+| `PreparationForm` | `Value: String` |
+| `VehicleType` | `Value: String` |
+| `BodyRegion` | `Value: String` |
+| `AdministrationSite` | `Region: BodyRegion`, `Side: Laterality?`, `Description: String?` |
+| `TopicalProduct` | `Value: String` |
+| `GelDetails` | `AreaCm2: Decimal?`, `WashAfterHours: Decimal?`, `CoApplied: TopicalProduct?`, `ProductName: String?` |
+| `SublingualDetails` | `DurationMinutes: Decimal` |
+| `PatchDetails` | `ReleaseMcgPerDay: Decimal?`, `PlannedWearHours: Decimal?` |
+| `AdministrationDetails` | `Site: AdministrationSite?`, `Gel: GelDetails?`, `Sublingual: SublingualDetails?`, `Patch: PatchDetails?` |
+| `DoseEstimationInput` | `AlgorithmId: String`, `Name: String`, `Value: Decimal`, `Unit: String?` |
+| `IngredientAmount` | `Name: String`, `Code: String?`, `MassMg: Decimal` |
+| `DeviceContent` | `Name: String`, `Code: String?`, `LoadedMassMg: Decimal?` |
+| `DoseDefinition` | `MedicationId: Uuid?`, `Formulation: CompoundInfo?`, `DirectIngredients: IngredientAmount[]`, `Device: DeviceContent?`, `Quantity: Decimal?`, `Unit: MedicationDoseUnit?`, `Route: RouteOfAdministration`, `Administration: AdministrationDetails` |
+| `PkParameterValue` | `Row: Int32`, `Column: Int32`, `Value: Decimal`, `At: DateTimeOffset?` |
 | `EstimationSetting` | `Name: String`, `DecimalValue: Decimal?`, `BooleanValue: Boolean?`, `TextValue: String?`, `Unit: String?` |
-| `CompoundInfo` | `VehicleOrBase: String?`, `Notes: String?`, `GramsPerPump: Decimal?`, `MlPerPump: Decimal?`, `GramsPerSachet: Decimal?`, `ContainerVolumeMl: Decimal?`, `ContainerWeightGrams: Decimal?`, `Ingredients: ActiveIngredient[]` |
+| `CompoundInfo` | `Form: PreparationForm?`, `FormName: String?`, `Vehicle: VehicleType?`, `VehicleOrBase: String?`, `Notes: String?`, `GramsPerPump: Decimal?`, `MlPerPump: Decimal?`, `GramsPerSachet: Decimal?`, `ContainerVolumeMl: Decimal?`, `ContainerWeightGrams: Decimal?`, `Ingredients: ActiveIngredient[]` |
 | `ActiveIngredient` | `SubstanceName: String`, `SubstanceCode: String?`, `Strength: Decimal`, `PerUnit: MedicationDoseUnit`, `IsPercent: Boolean` |
 | `DoseSnapshot` | `MedicationId: Uuid?`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `IsCompounded: Boolean`, `Formulation: CompoundInfo?`, `PatchReleaseMcgPerDay: Decimal?`, `Quantity: Decimal?`, `Unit: MedicationDoseUnit?`, `Ingredients: IngredientDose[]` |
 | `IngredientDose` | `Name: String`, `Code: String?`, `CompoundMassMg: Decimal?`, `Conversion: HormoneMass?`, `ActiveEquivalentMg: Decimal?` |
@@ -109,7 +126,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 - A present `ProfileId` must be non-zero and refer to a `Profile`. References between profile-owned records must stay within that profile. Built-in lab markers (`IsBuiltIn: true`) have no `ProfileId` and are shared; custom markers require a `ProfileId` and may be referenced only within that profile.
 - `MedicationPlan.Doses`, `LabReport.Items`, and `PersonalPkModel.Parameters`, `RouteAdjustments` and `Observations` are the only locations for those child records. Children inherit the owning profile; do not write a separate `ProfileId` for them. Preserve their respective `PlanId`, `ReportId`, and `ModelId`; each must match its containing record's `Id`.
 - `MedicationId` refers to a `Medication`; `MarkerId` refers to a `LabMarker`; `SymptomDefinitionId` and `JournalRecordId` refer to a `SymptomDefinition` and `JournalRecord`; `LabItemId` refers to a nested `LabItem`. The lab item must belong to the fit's profile. The referenced result must retain the model marker. Preserve the observed and predicted values at fit time across later corrections.
-- A `PlanDose` uses a positive `Quantity` and an `IntervalDays` of at least one. Recurrence counts UTC days from `EffectiveFrom`, or `MedicationPlan.StartsOn` if absent, and applies any `Weekdays` filter. An empty `Weekdays` array applies no weekday filter. Plan and dose end dates are inclusive.
+- Preserve `LabReport.Location`, report-level `AssayMethod`, item-level `AssayMethod` and optional source information independently. `OtherSource` is required and nonblank when `SourceKind` is `Other` and absent otherwise. `SourceText` and `LabItem.SourceLine` contain optional original text. They may contain personally identifying information. No text extraction is required.
 - An attachment has exactly one non-null parent reference, to the indicated lab report, medication, medical event, or journal record. It inherits that parent's profile. Its `Content` is the non-empty original byte sequence; preserve `FileName` and `ContentType`. A filename is metadata, not a path. Do not fetch or execute referenced content.
 - Export original lab result and unit text alongside any numeric readings. A censored or qualitative value is not necessarily a number. `ProductCode` is optional catalog metadata, not a reference to a catalog entry; `BatchNumber` is optional inventory lot metadata, not a substitute for a lot ID.
 - Every `PkObservation` must include `Residual`, including when it is zero. Writers compute it as `Observed - Predicted` in the same unit using the values recorded at fit time. Readers require a valid `Decimal` in the selected format and recompute the residual from those two values. A different numeric value on the wire does not override the computed result.
@@ -123,15 +140,56 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 - TargetId, AlgorithmId, ParameterSetId and CalibrationMethodId are nonblank, case-sensitive strings. Preserve unrecognized IDs and external fits. A reader does not need the algorithm to exchange its configuration. Execution requires a registered algorithm and supported configuration.
 - Each Settings collection is an unordered set keyed by the case-sensitive Name. Names are nonblank without surrounding whitespace. Supply exactly one of DecimalValue, BooleanValue and TextValue. Zero, false and empty text count as values. An optional Unit must be nonblank. Each value is a scalar. Never serialize an object or array into TextValue. The algorithm defines keys, types, units, ranges and defaults.
 - Each active adjustment is unique by model, canonical compound code, route and optional medication ID. Trim and uppercase codes, mapping EEN to EN and BICAL to BICA. A matching medication-specific adjustment replaces the general adjustment for the same compound and route. Direct doses use general adjustments.
+- Each `PkParameter.Name` is unique within its model, nonblank and free of surrounding whitespace. A supplied `Unit` must be nonblank. `Rows` and `Columns` are positive. A `Scalar` has one row and one column, a `Vector` has one column, and a `Matrix` permits any positive dimensions.
+- `Values` is nonempty. Either omit `At` on every cell for one timeless frame or supply it on every cell for a time series. Group cells by UTC instant. In each frame, supply exactly one decimal value at each zero-based `(Row, Column)` coordinate within the declared dimensions. Preserve coordinates even when values repeat or equal zero.
 - Parameters and observations document a fit. The built-in concentration estimator applies active route adjustments and recalibrates according to the preference. It does not interpret historical parameters as overrides.
 
-### Medication logs### Medication logs and snapshots
+### Open identifiers and administration details
 
-- `MedicationLog.PlanDoseId`, if present, refers to a nested `PlanDose` for the same profile and medication. The scheduled quantity, unit, and time are recorded separately from the actual dose and time. Do not turn unknown doses into zero or infer an actual dose from the schedule.
-- A patch or implant removal refers through `StartEventId` to a matching application or insertion for the same profile and medication. A completed administration, patch application, or implant insertion may carry an `InventoryLotId` that resolves to a lot for that profile and medication. A removal has no lot link of its own. A lot link does not imply a stock movement; preserve the lot's ordered `Entries` separately.
-- A log without `MedicationId` must be a completed, standalone `Administration` of a known dose, not a patch or implant event. It must have a `Snapshot` and no `PlanDoseId`, `StartEventId`, or `InventoryLotId`. For an ingredient-mass entry, preserve the non-empty list of ingredients and their positive `CompoundMassMg`; omit log `Dose` and `DoseUnit` and snapshot `Formulation`, `Quantity`, and `Unit`. For a preparation entry, preserve the `Formulation`, the positive administered quantity and its unit in both log and snapshot, and the recorded ingredient masses. Do not treat the quantity in a package as the quantity administered.
-- A completed administration, patch application, or implant insertion has a `Snapshot`; removals and non-completed logs do not. The snapshot's `MedicationId` must match the log's, including absence for direct entry. Preserve the snapshot as recorded, including its `ProductCode`, formulation, ingredient values, and conversion factors. Do not rebuild it from the current product or catalog. Do not export persistence-only fields such as `StartType`, `DeviceMedicationId`, or navigation objects.
-- A completed sublingual administration requires a positive `SublingualDurationMinutes`. Preserve the recorded decimal value without rounding.
+`BodyRegion`, `PreparationForm`, `VehicleType` and `TopicalProduct` are separate open identifier types. Each is a mapping with one required case-sensitive, nonblank `Value` string without surrounding whitespace. Preserve unfamiliar values exactly. For example, an application site may be encoded as `{"Region":{"Value":"UpperArm"},"Side":"Left"}`. Display names and descriptions are independent of identifier values.
+
+| Type | Built-in values |
+| --- | --- |
+| `BodyRegion` | `Arm`, `UpperArm`, `Forearm`, `Shoulder`, `Abdomen`, `Thigh`, `Buttock`, `Hip`, `Chest`, `Back`, `Scrotum` |
+| `PreparationForm` | `Solution`, `Suspension`, `Emulsion`, `Gel`, `Cream`, `Tablet`, `Capsule`, `Patch`, `Implant`, `PowderForSuspension` |
+| `VehicleType` | `Oil`, `Aqueous`, `Hydroalcoholic` |
+| `TopicalProduct` | `None`, `Sunscreen`, `Moisturizer` |
+
+- `Administration` is required on both definitions and logs. Use `{}` when no details are known. Omitted information stays unknown. A supplied site description must be nonblank.
+- Only `TransdermalGel` permits `Gel`. Include at least one of positive `AreaCm2`, nonnegative `WashAfterHours` or `CoApplied`. A nonblank `ProductName` requires `CoApplied`. Explicit `None` records known absence of a co-applied product.
+- Only `Sublingual` permits `Sublingual` details. If supplied, `DurationMinutes` must be positive. Preserve historical records even when duration or gel site is unknown.
+- Only `TransdermalPatch` permits `Patch`. Supply at least one of `ReleaseMcgPerDay` and `PlannedWearHours`. Each supplied value must be positive.
+- `UnspecifiedInjection` records a known injection with unknown anatomical route. Preserve it separately from `IntramuscularInjection` and `SubcutaneousInjection`. The derived injection category has no wire member. A common route in a catalog does not establish an actual route or estimator support.
+- In a formulation, a nonblank `FormName` requires `Form`. Preserve `VehicleOrBase` independently of `Vehicle`. Package quantities and ingredient strengths must be positive. Each ingredient requires a nonblank name and a preparation unit other than `Mg` or `Mcg`. Percent strength uses a `Gram` or `Ml` basis and converts to mg per unit by multiplying by ten. Combined per-gram strength must not exceed 1,000 mg/g.
+
+### Dose definitions, templates and plans
+
+A `DoseDefinition` has exactly one source. Always write `DirectIngredients`, using an empty array for the other three sources. Use the actual preparation unit when converting quantities. Package size alone does not establish an administered quantity.
+
+| Source | Requirements |
+| --- | --- |
+| `MedicationId` | Reference a product in the same profile. Supply positive `Quantity` and its `Unit`. |
+| `DirectIngredients` | Supply one or more named ingredients with positive `MassMg`. Omit `Quantity` and `Unit`. |
+| `Formulation` | Supply a nonempty formulation and a positive quantity in a compatible preparation unit. Every ingredient must have a computable mass. |
+| `Device` | Supply a nonblank name for one patch or implant. A known `LoadedMassMg` must be positive. Preserve an unknown mass as absent. |
+
+For `TransdermalPatch` and `Implant`, use either a product ID or device content. Quantity must be one and the unit must be `Patch` or `Implant` respectively. Other routes prohibit these units and device content. Loaded mass and daily release rate are independent.
+
+A `MedicationTemplate` stores a named reusable definition in one profile. Copying a template into a plan creates an independent definition. Template and plan names must be nonblank. Plan dates and dose effective dates are inclusive. An end cannot precede its corresponding start. Archived plans and archived plan doses generate no occurrences.
+
+- `Calendar` uses `UtcTime` and positive `IntervalDays`. Count whole UTC days from `EffectiveFrom` or, if absent, `StartsOn`. Apply the weekday filter after the interval test. Weekdays are unique and an empty array permits every day. Omit `AnchorAt` and `Interval`.
+- `FixedInterval` requires `AnchorAt` and an `Interval` of at least one minute. Generate instants at the anchor plus nonnegative integer multiples of the interval, limited to the plan and effective windows. A UTC day may have multiple occurrences. Write `UtcTime` as `"00:00:00.0000000"`, `IntervalDays` as `1` and `Weekdays` as `[]`.
+
+### Medication logs and snapshots
+
+- Supply `PlanDoseId`, `ScheduledAt` and `PlannedDose` together or omit all three. The plan dose must belong to the same profile. Its medication ID, the planned definition's ID and the log's medication ID must agree, including absence. Each plan dose and scheduled instant pair is unique. Keep the original definition after a plan edit. For a saved product, the planned definition retains its ID and the actual snapshot freezes the formulation. Never infer actual use from a schedule.
+- Only `Deferred` requires and permits `DeferredUntil`. It must follow `ScheduledAt` when the latter exists. Non-completed logs use event type `Administration`, empty administration details and no actual quantity, unit, snapshot, start event, lot or estimation inputs. Both dose flags are false. A non-completed direct log requires a plan link.
+- Completed `Administration`, `PatchApplied` and `ImplantInserted` events require a snapshot and no start event. Only these events may reference an inventory lot, which must match the product and profile. Lot usage does not change stock automatically. Direct entries have no lot.
+- Ordinary administrations exclude patch and implant routes and units. A known product dose has a positive quantity and unit. An unknown product dose uses `IsDoseUnknown`, omits quantity and unit, and cannot be estimated. Direct ingredient entries omit quantity, unit and formulation and retain positive ingredient masses. Direct formulation entries preserve the quantity, unit, formulation and calculated ingredient masses.
+- A device start records one matching device. Without a saved product, preserve one named ingredient and omit its mass when unknown. A completed removal references exactly one corresponding start via `StartEventId`. Match profile, route and medication ID, including absence. A start has at most one removal. Reject earlier removals when the dates or known times establish ordering. Omit snapshot, plan link, dose, unit and lot on removal. Use empty details and inputs and set both dose flags to false.
+- Snapshot medication ID, quantity and unit match the actual log, including absent values. Preserve product metadata, formulation, ingredient order and conversion factors independently of the current catalog. For known mass and conversion, `ActiveEquivalentMg` equals `CompoundMassMg × ParentMolecularWeight / MolecularWeight`. Both molecular weights are positive. Omit the equivalent if either input is unknown. Storage keys, ingredient positions and navigation properties are outside the wire schema.
+- Optional `BodyWeightKg` is positive. Preserve it independently of measurements. The built-in estimator selects the latest eligible weight at each evaluation instant, preferring a measurement over a log at equal times. It excludes date-only measurements and estimated dose times, rejects conflicting same-source values and uses the request weight before the first observation.
+- `EstimationInputs` is an array unique by case-sensitive `(AlgorithmId, Name)`. Both strings are nonblank without surrounding whitespace. Supply a decimal value and an optional nonblank unit. Preserve other algorithms' inputs without applying them. For supported overrides, a matching single-dose input takes precedence over personal adjustments and then the default derived from recorded facts. Unknown optional modifiers leave the base calculation unchanged with a diagnostic. A missing required input or known incompatible preparation may prevent estimation.
 
 ### Enumerations
 
@@ -152,6 +210,10 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `MedicationDoseUnit` | `Mg`, `Mcg`, `Ml`, `Gram`, `Drops`, `Pumps`, `Sachet`, `Tablet`, `Capsule`, `Spray`, `Patch`, `Implant`, `InternationalUnit`, `Vial`, `Syringe` |
 | `MedicationEventType` | `Administration`, `PatchApplied`, `PatchRemoved`, `ImplantInserted`, `ImplantRemoved` |
 | `MedicationStatus` | `Completed`, `Missed`, `Skipped`, `Deferred`, `Cancelled` |
+| `Laterality` | `Left`, `Right`, `Bilateral`, `Midline` |
+| `RecurrenceKind` | `Calendar`, `FixedInterval` |
+| `RecordSourceKind` | `Manual`, `DocumentExtraction`, `Device`, `ExternalApplication`, `Import`, `Other` |
+| `ParameterShape` | `Scalar`, `Vector`, `Matrix` |
 | `RouteOfAdministration` | `Oral`, `Sublingual`, `Buccal`, `TransdermalPatch`, `TransdermalGel`, `IntramuscularInjection`, `SubcutaneousInjection`, `Vaginal`, `Rectal`, `Intranasal`, `Implant`, `UnspecifiedInjection` |
 | `StockAction` | `Receipt`, `Use`, `Loss`, `Recount` |
 | `VersionType` | `Unknown`, `Release`, `Stable`, `Preview`, `Beta`, `Alpha`, `Canary`, `Nightly`, `Dev`, `Debug`, `Local` |
@@ -163,7 +225,7 @@ JSON:
 ```json
 {
   "GeneralVersion": {"Major": 0, "Minor": 0, "Patch": 0, "Revision": 0, "Type": "Unknown", "Tag": null, "Hash": null, "Build": null, "Comment": null},
-  "Profiles": [], "Medications": [], "MedicationLogs": [], "MedicationPlans": [],
+  "Profiles": [], "Medications": [], "MedicationLogs": [], "MedicationTemplates": [], "MedicationPlans": [],
   "InventoryLots": [], "LabMarkers": [], "LabReports": [], "BodyMeasurementRecords": [],
   "GeneralMeasurementRecords": [], "JournalRecords": [], "MedicalEvents": [],
   "SymptomDefinitions": [], "SymptomRecords": [], "Attachments": [], "EstimationPreferences": [], "PersonalPkModels": []
@@ -177,6 +239,7 @@ GeneralVersion: {Major: 0, Minor: 0, Patch: 0, Revision: 0, Type: "Unknown", Tag
 Profiles: []
 Medications: []
 MedicationLogs: []
+MedicationTemplates: []
 MedicationPlans: []
 InventoryLots: []
 LabMarkers: []
