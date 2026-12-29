@@ -210,14 +210,53 @@ internal static class DataSnapshotValidator
             ValidateAttachment(attachment, profiles, reports, medications, journalRecords, snapshot.MedicalEvents);
         }
 
+        var models = Index(snapshot.PersonalPkModels, nameof(snapshot.PersonalPkModels));
+        Index(snapshot.EstimationPreferences, nameof(snapshot.EstimationPreferences));
+        Index(snapshot.PersonalPkModels.SelectMany(m => m.RouteAdjustments), "RouteAdjustments");
+        var active = new HashSet<(Guid, string)>();
+        bool ValidMarker(Guid? id, Guid owner) => id is null ||
+            markers.TryGetValue(id.Value, out var marker) && (marker.ProfileId is null || marker.ProfileId == owner);
+
+        foreach (var preference in snapshot.EstimationPreferences)
+        {
+            RequireProfile(profiles, preference.ProfileId, nameof(EstimationPreference));
+            var selected = preference.PersonalPkModelId is { } id ? models.GetValueOrDefault(id) : null;
+            if (!preference.HasValidSettings() || !preference.Matches(selected) ||
+                !ValidMarker(preference.MarkerId, preference.ProfileId) ||
+                (preference.ArchivedAt is null && !active.Add((preference.ProfileId, preference.TargetId))))
+            {
+                Reject("EstimationPreferences", "Invalid settings, selected revision or duplicate active preference");
+            }
+        }
+
+        var series = new Dictionary<Guid, (Guid, string)>();
+        var revisions = new HashSet<(Guid, int)>();
         foreach (var model in snapshot.PersonalPkModels)
         {
             RequireProfile(profiles, model.ProfileId, nameof(PersonalPkModel));
-            RequireMedication(medications, model.MedicationId, model.ProfileId);
-            if (!markers.TryGetValue(model.MarkerId, out var marker) ||
-                marker.ProfileId.HasValue && marker.ProfileId != model.ProfileId)
+            var owner = (model.ProfileId, model.TargetId);
+            if (!model.HasValidDefinition() || !ValidMarker(model.MarkerId, model.ProfileId) ||
+                !revisions.Add((model.SeriesId, model.Revision)) ||
+                (series.TryGetValue(model.SeriesId, out var existing) && existing != owner) ||
+                model.Parameters.DistinctBy(p => p.Name).Count() != model.Parameters.Count ||
+                model.Observations.DistinctBy(o => o.LabItemId).Count() != model.Observations.Count)
             {
-                Reject("PersonalPkModels", "MarkerId does not resolve within the model profile");
+                Reject("PersonalPkModels", "Invalid model, series, revision, marker or duplicate child");
+            }
+            series[model.SeriesId] = owner;
+            var scopes = new HashSet<(string, RouteOfAdministration, Guid?)>();
+            foreach (var adjustment in model.RouteAdjustments)
+            {
+                if (adjustment.ModelId != model.Id || !adjustment.HasValidSettings() ||
+                    (adjustment.ArchivedAt is null && !scopes.Add((PkRouteAdjustment.NormalizeCode(adjustment.CompoundCode),
+                        adjustment.Route, adjustment.MedicationId))))
+                {
+                    Reject("RouteAdjustments", "Invalid adjustment or duplicate active scope");
+                }
+                if (adjustment.MedicationId is { } medicationId)
+                {
+                    RequireMedication(medications, medicationId, model.ProfileId);
+                }
             }
 
             foreach (var parameter in model.Parameters)
@@ -236,11 +275,10 @@ internal static class DataSnapshotValidator
                     Reject("PersonalPkModels.Observations", "PkObservation IDs must be non-empty, unique, and references must resolve");
                 }
 
-                var report = snapshot.LabReports.SelectMany(value => value.Items.Select(_ => value))
-                    .FirstOrDefault(value => value.Items.Any(candidate => candidate.Id == observation.LabItemId));
-                if (report is null || report.ProfileId != model.ProfileId)
+                var lab = labItems[observation.LabItemId];
+                if (lab.MarkerId != model.MarkerId || reports[lab.ReportId].ProfileId != model.ProfileId)
                 {
-                    Reject("PersonalPkModels.Observations", "PkObservation.LabItemId is outside the model profile");
+                    Reject("PersonalPkModels.Observations", "Lab result must match the model profile and marker");
                 }
             }
         }

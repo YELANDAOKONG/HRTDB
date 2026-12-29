@@ -59,12 +59,12 @@ internal static class ReferenceParameterSets
     private static ImmutableArray<RouteParameters> EstradiolDepots(string source, double eb, double ev,
         double ec, double en) =>
     [
-        Injection("EB", Hormone.Estradiol, .9, .144, .114, .09, .041, eb, source),
-        Injection("EV", Hormone.Estradiol, .4, .0216, .0138, .07, .041, ev, source),
-        Injection("EC", Hormone.Estradiol, .229164549, .005035046, .004510574, .045, .041, ec, source)
+        Injection("EB", EstimationTarget.Estradiol, .9, .144, .114, .09, .041, eb, source),
+        Injection("EV", EstimationTarget.Estradiol, .4, .0216, .0138, .07, .041, ev, source),
+        Injection("EC", EstimationTarget.Estradiol, .229164549, .005035046, .004510574, .045, .041, ec, source)
             with { RequiresOilVehicle = true },
-        Injection("EN", Hormone.Estradiol, .05, .001, .005, .015, .041, en, source),
-        Injection("EU", Hormone.Estradiol, 0, .00082, .00082, 2, .41, .542, source),
+        Injection("EN", EstimationTarget.Estradiol, .05, .001, .005, .015, .041, en, source),
+        Injection("EU", EstimationTarget.Estradiol, 0, .00082, .00082, 2, .41, .542, source),
     ];
 
     // Transmtf and Kira use the same CPA_2COMP_PK and BICA_PK.
@@ -77,9 +77,9 @@ internal static class ReferenceParameterSets
         const double fastWeight = (alpha - k21) / (alpha - beta);
         return
         [
-            new("CPA", Hormone.CyproteroneAcetate, Oral, fastWeight, .60, .60, 0, beta,
+            new("CPA", EstimationTarget.CyproteroneAcetate, Oral, fastWeight, .60, .60, 0, beta,
                 .88, .88, 0, 2.666, source) { FastEliminationRate = alpha },
-            new("BICA", Hormone.Bicalutamide, Oral, 1, .10, 0, 0, Math.Log(2) / (5.8 * 24),
+            new("BICA", EstimationTarget.Bicalutamide, Oral, 1, .10, 0, 0, Math.Log(2) / (5.8 * 24),
                 1, 0, 0, 0, source) { FixedVolumeLiters = 50.2 },
         ];
     }
@@ -93,10 +93,10 @@ internal static class ReferenceParameterSets
         var slowWeight = (14 / (.0035 * 60) - fastWeight / .25) * terminalRate;
         return
         [
-            new("CPA", Hormone.CyproteroneAcetate, Oral, .5, .5, .5, 0, terminalRate,
+            new("CPA", EstimationTarget.CyproteroneAcetate, Oral, .5, .5, .5, 0, terminalRate,
                 2 * .88 * fastWeight, 2 * .88 * slowWeight, 0, 14, Oyama) { FastEliminationRate = .25 },
             // Absorption rate solves log(ka/ke)/(ka-ke) = 31 hours.
-            new("BICA", Hormone.Bicalutamide, Oral, 1, .10256574386709566, 0, 0,
+            new("BICA", EstimationTarget.Bicalutamide, Oral, 1, .10256574386709566, 0, 0,
                 Math.Log(2) / (5.8 * 24), 1, 0, 0, 2.295, Oyama),
         ];
     }
@@ -107,14 +107,14 @@ internal static class ReferenceParameterSets
         var tuRelease = Math.Log(2) / (50 * 24);
         var estroneTransit = Math.Log(2) / 14.36;
         var e2Depot = EstradiolDepots(Oyama, eb: .1092, ev: .0623, ec: .1173, en: .12);
-        var tc = Injection("TC", Hormone.Testosterone, .35, .025, .005, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
-        var te = Injection("TE", Hormone.Testosterone, .4, .035, .008, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
+        var tc = Injection("TC", EstimationTarget.Testosterone, .35, .025, .005, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
+        var te = Injection("TE", EstimationTarget.Testosterone, .4, .035, .008, .2, tDepotElimination, .043, Oyama, litersPerKg: 1);
         return
         [
             .. OralAntiandrogens(),
             .. e2Depot.Where(entry => entry.CompoundCode != "EU"),
-            Injection("EU", Hormone.Estradiol, .08, .006, .0022, .012, .041, .04, Oyama),
-            tc, te, Injection("TU", Hormone.Testosterone, 0, tuRelease, tuRelease, .036, tDepotElimination, .043, Oyama, litersPerKg: 1),
+            Injection("EU", EstimationTarget.Estradiol, .08, .006, .0022, .012, .041, .04, Oyama),
+            tc, te, Injection("TU", EstimationTarget.Testosterone, 0, tuRelease, tuRelease, .036, tDepotElimination, .043, Oyama, litersPerKg: 1),
             OyamaSubcutaneous(tc), OyamaSubcutaneous(te),
             EstradiolRoute(Oyama, "E2", Oral, .32, .03) with { HydrolysisRate = estroneTransit },
             EstradiolRoute(Oyama, "EV", Oral, .05, .03),
@@ -122,9 +122,9 @@ internal static class ReferenceParameterSets
             EstradiolRoute(Oyama, "E2", TransdermalPatch, 0, 1),
             SublingualRoute(Oyama, "E2", .11, .32, fastElimination: 1.2) with { SlowTransitRate = estroneTransit },
             SublingualRoute(Oyama, "EV", .11, .05, hydrolysis: .07),
-            Route("T", Hormone.Testosterone, TransdermalGel, .05, .5, .1, source: Oyama, litersPerKg: 1)
+            Route("T", EstimationTarget.Testosterone, TransdermalGel, .05, .5, .1, source: Oyama, litersPerKg: 1)
                 with { BrandName = "AndroGel", StrengthMg = 10m, StrengthUnit = MedicationDoseUnit.Gram },
-            Route("T", Hormone.Testosterone, TransdermalPatch, 0, .5, 1, source: Oyama, litersPerKg: 1)
+            Route("T", EstimationTarget.Testosterone, TransdermalPatch, 0, .5, 1, source: Oyama, litersPerKg: 1)
                 with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 },
         ];
     }
@@ -138,11 +138,11 @@ internal static class ReferenceParameterSets
     };
 
     private static RouteParameters EstradiolRoute(string source, string code, RouteOfAdministration route,
-        double absorption, double exposure) => Route(code, Hormone.Estradiol, route, absorption, .41, exposure, source: source);
+        double absorption, double exposure) => Route(code, EstimationTarget.Estradiol, route, absorption, .41, exposure, source: source);
 
     private static RouteParameters SublingualRoute(string source, string code, double theta, double swallowedRate,
         double hydrolysis = 0, double? fastElimination = null, double recycling = 0) =>
-        new(code, Hormone.Estradiol, Sublingual, theta, 1.8, swallowedRate, hydrolysis, .41, 1, .03, 0, 2, source)
+        new(code, EstimationTarget.Estradiol, Sublingual, theta, 1.8, swallowedRate, hydrolysis, .41, 1, .03, 0, 2, source)
         {
             FastEliminationRate = fastElimination,
             SwallowedRecyclingExposure = recycling,

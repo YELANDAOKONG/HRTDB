@@ -62,11 +62,11 @@ For a standalone administration without a saved product, leave `MedicationId` un
 
 Use `HRTDB.Estimation.Core.HormoneEstimator.Run` with one profile's dose snapshots and, optionally, lab reports. Each run requires a body weight, a UTC cutoff (or an offset-bearing instant), and explicit model and calibration choices. Call `At` on the result for exact timestamps; the result is read-only and does not update the database. Concentrations are in pg/mL for E2 and ng/dL for testosterone.
 
-When upgrading from the flat `HRTDB.Estimation` namespace, import `HRTDB.Estimation.Core` for the estimator, request and result. Add the `Calibration`, `Parameters` or `Diagnostics` subnamespace for types you use from those groups, then rebuild your application.
+Import `HRTDB.Estimation.Core` for the estimator, request and result. Add the `Calibration`, `Parameters` or `Diagnostics` subnamespace for types you use from those groups.
 
 For E2 and total testosterone, set an explicit endogenous baseline to obtain a total concentration alongside the contribution from recorded doses. Calibration requires a baseline assumption and the ID of the matching total-hormone lab marker. `AmplitudeAndAbsorption` keeps the population absorption rate when samples cannot distinguish kinetics from a change in amplitude. Check dose and lab diagnostics before interpreting a partial estimate. A historical run needs record versions available at its cutoff; the current database does not reconstruct older revisions. A forecast uses known doses only, and wear estimated from a patch plan is flagged.
 
-Model 1.3.0 supports oral cyproterone acetate (CPA) and bicalutamide (BICA) in `HRTDB`, `Oyama`, `Transmtf` and `Kira`. The default `HRTDB` and `Oyama` scale BICA volume by body weight. `Transmtf` and `Kira` use a fixed 50.2 L volume, which can yield substantially higher estimates. See [model comparisons](REFERENCES.md#oral-antiandrogens) for the label data and limitations. Request each compound separately with `Hormone.CyproteroneAcetate` or `Hormone.Bicalutamide`. Both use the recorded compound mass in mg and return ng/mL. Choose `CalibrationMethod.None`, omit the lab marker, and omit the baseline or set it to zero. With complete history, the total equals the modeled drug contribution. These curves estimate drug exposure independently of E2 and T. They do not predict testosterone suppression.
+Model 1.3.0 supports oral cyproterone acetate (CPA) and bicalutamide (BICA) in `HRTDB`, `Oyama`, `Transmtf` and `Kira`. The default `HRTDB` and `Oyama` scale BICA volume by body weight. `Transmtf` and `Kira` use a fixed 50.2 L volume, which can yield substantially higher estimates. See [model comparisons](REFERENCES.md#oral-antiandrogens) for the label data and limitations. Request each compound separately with `EstimationTarget.CyproteroneAcetate` or `EstimationTarget.Bicalutamide`. Both use the recorded compound mass in mg and return ng/mL. Choose `CalibrationMethod.None`, omit the lab marker, and omit the baseline or set it to zero. With complete history, the total equals the modeled drug contribution. These curves estimate drug exposure independently of E2 and T. They do not predict testosterone suppression.
 
 For total testosterone results, `result.FreeTestosteroneAt(at)` returns calculated free testosterone in ng/dL. An absent baseline or incomplete history yields `null`. Use `EstimationResult.FreeTestosterone(totalNgPerDl, shbgNmolPerL, albuminGPerDl)` for a measured total. Both methods default to SHBG of 30 nmol/L and albumin of 4.3 g/dL. Supply measured values to override these assumptions.
 
@@ -77,6 +77,29 @@ When upgrading, keep the parameter set ID and remove assignments to `ParameterSe
 `EstimationRequest.RouteAdjustments` applies source-labeled, run-local changes before calibration. `CalibrationOptions` controls bounds, robust error scale, and evidence gates. Neither changes the selected parameter set. `AbsorptionEvidence` explains why an absorption fit was or was not identified. Experimental EU depots and uncertain sublingual or layered gel exposures still return curves with dose diagnostics; these warnings are distinct from incomplete history.
 
 These models are not intended for dosing decisions. See [pharmacokinetic references](REFERENCES.md#pharmacokinetic-estimation) for formulation coverage and known discrepancies with measured data.
+
+### Saved preferences and custom estimators
+
+Use one active `EstimationPreference` per profile and target. Pass the selected `PersonalPkModel` revision if the preference pins one. Omit the model argument for a population estimate. Both medication products and direct ingredient logs are supported.
+
+```csharp
+var input = new ConcentrationInput(cutoff, weight, logs, reports);
+var result = HormoneEstimator.Engine.Run(preference, input, selectedRevision);
+```
+
+Register a dictionary of algorithm IDs and functions with `EstimationEngine` to define a family of estimators with your own input and output types. The engine validates the preference and selected revision before dispatch. Algorithms interpret their own typed settings. The [data protocol](Protocols/GeneralDataProtocol.md) supports exchanging an external configuration even on a client that cannot run it.
+
+The built-in engine uses the names of `EstimationTarget`, `EstimationModel` and `CalibrationMethod` cases as wire IDs (for example `CyproteroneAcetate`, `DualDepot` and `None`), plus a catalog ID such as `Oyama`. It rejects unknown settings, incorrect types and mismatched units. All built-in settings are decimal. Omitted units imply the units below.
+
+| Scope | Setting | Unit |
+| --- | --- | --- |
+| Preference | `Baseline`, `MinimumDrugContribution` | Output unit (pg/mL for E2, ng/dL for T, ng/mL for CPA and BICA) |
+| Testosterone preference | `Shbg`, `Albumin` | nmol/L and g/dL respectively |
+| Preference | `SampleClusterHours` | h |
+| Preference | `MaximumAmplitudeFold`, `MaximumAbsorptionFold`, `LogResidualScale`, `MinimumAbsorptionClusters` (integer) | 1 |
+| Route adjustment | `AbsorptionRateMultiplier`, `HydrolysisRateMultiplier`, `EliminationRateMultiplier`, `ExposureMultiplier`, `GelPenetrationMultiplier`, `GelSurfaceLossMultiplier`, `FastFraction` | 1 |
+
+A product-specific adjustment replaces the general adjustment for its compound and route. Direct logs use the general adjustment. Stored fit parameters and observations are historical evidence. Only explicit adjustments affect a run before calibration. To change a fitted revision, create another revision in the same series and update the preference.
 
 ## License
 

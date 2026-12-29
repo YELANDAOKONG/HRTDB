@@ -6,6 +6,8 @@ namespace HRTDB.Estimation.Parameters;
 /// <summary>Manual, run-local changes to a supported compound and route, applied before lab calibration.</summary>
 public sealed record RouteAdjustment(string CompoundCode, RouteOfAdministration Route, string Source)
 {
+    public Guid? MedicationId { get; init; }
+
     private const double MinimumMultiplier = .01;
     private const double MaximumMultiplier = 100;
 
@@ -22,7 +24,7 @@ public sealed record RouteAdjustment(string CompoundCode, RouteOfAdministration 
     internal bool IsValidFor(RouteParameters parameters, EstimationModel model)
     {
         var layeredGel = parameters.Route == RouteOfAdministration.TransdermalGel &&
-            parameters.Hormone == Hormone.Estradiol && model == EstimationModel.DualDepotWithLayeredGel;
+            parameters.Target == EstimationTarget.Estradiol && model == EstimationModel.DualDepotWithLayeredGel;
         return !string.IsNullOrWhiteSpace(Source) && ValidMultiplier(AbsorptionRateMultiplier) &&
             ValidMultiplier(HydrolysisRateMultiplier) && ValidMultiplier(EliminationRateMultiplier) &&
             ValidMultiplier(ExposureMultiplier) && ValidMultiplier(GelPenetrationMultiplier) &&

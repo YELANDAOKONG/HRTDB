@@ -39,6 +39,8 @@ public sealed class HrtDbContext : DbContext
     public DbSet<SymptomDefinition> SymptomDefinitions => Set<SymptomDefinition>();
     public DbSet<SymptomRecord> SymptomRecords => Set<SymptomRecord>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<EstimationPreference> EstimationPreferences => Set<EstimationPreference>();
+    public DbSet<PkRouteAdjustment> PkRouteAdjustments => Set<PkRouteAdjustment>();
     public DbSet<PersonalPkModel> PersonalPkModels => Set<PersonalPkModel>();
     public DbSet<PkParameter> PkParameters => Set<PkParameter>();
     public DbSet<PkObservation> PkObservations => Set<PkObservation>();
@@ -58,9 +60,11 @@ public sealed class HrtDbContext : DbContext
 
     private async Task PrepareMedicationChangesAsync(bool useAsync, CancellationToken cancellationToken)
     {
+        TouchSettingOwners();
         PrepareRecords();
         await PrepareProfileLinksAsync(useAsync, cancellationToken).ConfigureAwait(false);
-        await ValidateObservationsAsync(useAsync, cancellationToken);
+        await ValidateModelChangesAsync(useAsync, cancellationToken).ConfigureAwait(false);
+        await ValidateObservationsAsync(useAsync, cancellationToken).ConfigureAwait(false);
         var changes = ChangeTracker.Entries<MedicationLogEntity>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .ToArray();
@@ -125,19 +129,26 @@ public sealed class HrtDbContext : DbContext
         await InheritProfileAsync(LabReports, (LabItem item) => item.ReportId, report => report.ProfileId,
             useAsync, cancellationToken).ConfigureAwait(false);
 
+        await InheritProfileAsync(PersonalPkModels, (PkRouteAdjustment a) => a.ModelId, m => m.ProfileId,
+            useAsync, cancellationToken).ConfigureAwait(false);
+        var preferences = ChangeTracker.Entries<EstimationPreference>()
+            .Where(entry => NeedsLink(entry, nameof(EstimationPreference.MarkerId))).ToArray();
         var items = ChangeTracker.Entries<LabItem>().Where(entry => NeedsLink(entry, nameof(LabItem.MarkerId))).ToArray();
         var models = ChangeTracker.Entries<PersonalPkModel>()
             .Where(entry => NeedsLink(entry, nameof(PersonalPkModel.MarkerId))).ToArray();
         await LoadLinkTargetsAsync(LabMarkers, items.Select(entry => entry.Entity.MarkerId)
-            .Concat(models.Select(entry => entry.Entity.MarkerId)), useAsync, cancellationToken).ConfigureAwait(false);
+            .Concat(models.Select(entry => entry.Entity.MarkerId).Concat(preferences.Select(entry => entry.Entity.MarkerId))
+                .OfType<Guid>()), useAsync, cancellationToken).ConfigureAwait(false);
 
         foreach (var entry in items)
         {
             entry.Property<Guid>(ProfileOwnership.MarkerScopeId).CurrentValue = GetMarkerScope(entry.Entity.MarkerId);
         }
-        foreach (var entry in models)
+        foreach (var entry in models.Cast<EntityEntry>().Concat(preferences))
         {
-            entry.Property<Guid>(ProfileOwnership.MarkerScopeId).CurrentValue = GetMarkerScope(entry.Entity.MarkerId);
+            var markerId = (Guid?)entry.Property(nameof(PersonalPkModel.MarkerId)).CurrentValue;
+            entry.Property(ProfileOwnership.MarkerScopeId).CurrentValue =
+                markerId.HasValue ? GetMarkerScope(markerId.Value) : Guid.Empty;
         }
 
         Guid GetMarkerScope(Guid markerId) => LabMarkers.Local.FindEntry(markerId)?.Entity.ProfileId ?? Guid.Empty;
@@ -180,6 +191,25 @@ public sealed class HrtDbContext : DbContext
         else
         {
             query.Load();
+        }
+    }
+
+    // Owned collection edits alone do not mark their parent as modified in EF.
+    private void TouchSettingOwners()
+    {
+        var owners = ChangeTracker.Entries<EstimationSetting>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => (e.Metadata.FindOwnership()!.PrincipalEntityType.ClrType, e.Property<Guid>("OwnerId").CurrentValue))
+            .ToHashSet();
+        if (owners.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<TrackedRecord>().Where(e => e.State == EntityState.Unchanged &&
+            owners.Contains((e.Metadata.ClrType, e.Entity.Id))).ToArray())
+        {
+            entry.Property(e => e.UpdatedAt).IsModified = true;
         }
     }
 
@@ -248,10 +278,16 @@ public sealed class HrtDbContext : DbContext
                 case Attachment file:
                     Require(file.FileName, file.ContentType);
                     break;
-                case PersonalPkModel model:
-                    Require(model.ModelName, model.ModelVersion);
-                    if (model.Revision < 1 || model.FittedAt.HasValue != !string.IsNullOrWhiteSpace(model.FitMethod))
-                        throw new ArgumentException("Invalid revision or incomplete fit metadata.");
+                case PersonalPkModel model when !model.HasValidDefinition():
+                    throw new ArgumentException("Invalid model definition or incomplete fit metadata.");
+                case EstimationPreference preference when !preference.HasValidSettings():
+                    throw new ArgumentException("Invalid estimation preference.");
+                case PkRouteAdjustment adjustment:
+                    if (!adjustment.HasValidSettings())
+                    {
+                        throw new ArgumentException("Invalid route adjustment.");
+                    }
+                    entry.Property("CanonicalCode").CurrentValue = PkRouteAdjustment.NormalizeCode(adjustment.CompoundCode);
                     break;
                 case PkParameter parameter:
                     Require(parameter.Name, parameter.Unit);
@@ -300,6 +336,96 @@ public sealed class HrtDbContext : DbContext
         }
     }
 
+    private async Task ValidateModelChangesAsync(bool useAsync, CancellationToken cancellationToken)
+    {
+        var changes = ChangeTracker.Entries<TrackedRecord>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        var models = changes.Where(e => e.Entity is PersonalPkModel).ToArray();
+        var children = changes.Where(e => e.Entity is PkParameter or PkObservation or PkRouteAdjustment).ToArray();
+        var prefs = changes.Where(e => e.Entity is EstimationPreference && e.State != EntityState.Deleted)
+            .Select(e => (EstimationPreference)e.Entity).ToArray();
+        var changedMarkers = changes.Where(e => e.Entity is LabItem && e.State == EntityState.Modified &&
+            e.Property(nameof(LabItem.MarkerId)).IsModified).Select(e => e.Entity.Id).ToArray();
+        if (changedMarkers.Length > 0)
+        {
+            var links = PkObservations.Where(o => changedMarkers.Contains(o.LabItemId));
+            if (useAsync ? await links.AnyAsync(cancellationToken).ConfigureAwait(false) : links.Any())
+            {
+                throw new InvalidOperationException("A result used for a fit must retain its marker.");
+            }
+        }
+        if (models.Length + children.Length + prefs.Length == 0)
+        {
+            return;
+        }
+
+        var ids = models.Select(e => e.Entity.Id).ToHashSet();
+        var series = models.Select(e => ((PersonalPkModel)e.Entity).SeriesId).ToArray();
+        var affected = prefs.Select(p => p.PersonalPkModelId).OfType<Guid>().ToHashSet();
+        affected.UnionWith(ids);
+        foreach (var child in children)
+        {
+            var key = child.Property<Guid>(nameof(PkParameter.ModelId));
+            affected.Add(key.CurrentValue);
+            affected.Add(key.OriginalValue);
+            if (child.State == EntityState.Modified && key.IsModified)
+            {
+                throw new InvalidOperationException("A model child cannot move between revisions.");
+            }
+        }
+
+        var query = PersonalPkModels.AsNoTracking().IgnoreAutoIncludes()
+            .Where(m => affected.Contains(m.Id) || series.Contains(m.SeriesId));
+        var saved = useAsync ? await query.ToListAsync(cancellationToken).ConfigureAwait(false) : query.ToList();
+        var deleting = changes.Where(e => e.Entity is Profile && e.State == EntityState.Deleted)
+            .Select(e => e.Entity.Id).ToHashSet();
+        var frozen = saved.Where(m => m.FittedAt.HasValue && !deleting.Contains(m.ProfileId))
+            .Select(m => m.Id).ToHashSet();
+        if (children.Any(e => frozen.Contains(e.Property<Guid>(nameof(PkParameter.ModelId)).CurrentValue)))
+        {
+            throw new InvalidOperationException("Create a new revision to change a fitted model.");
+        }
+
+        var current = saved.ToDictionary(m => m.Id);
+        foreach (var entry in models)
+        {
+            var model = (PersonalPkModel)entry.Entity;
+            if (frozen.Contains(model.Id) && (entry.State == EntityState.Deleted ||
+                entry.Properties.Any(p => p.IsModified && p.Metadata.Name is not
+                    (nameof(model.Notes) or nameof(model.ArchivedAt) or nameof(model.UpdatedAt)))))
+            {
+                throw new InvalidOperationException("A fitted revision can only be annotated or archived.");
+            }
+            if (entry.State == EntityState.Deleted)
+            {
+                current.Remove(model.Id);
+                continue;
+            }
+            if (saved.Any(m => m.SeriesId == model.SeriesId && (m.ProfileId != model.ProfileId || m.TargetId != model.TargetId)))
+            {
+                throw new InvalidOperationException("Each model series belongs to one profile and target.");
+            }
+            current[model.Id] = model;
+        }
+        if (current.Values.GroupBy(m => m.SeriesId).Any(g => g.DistinctBy(m => (m.ProfileId, m.TargetId)).Skip(1).Any()))
+        {
+            throw new InvalidOperationException("Each model series belongs to one profile and target.");
+        }
+
+        var changedPreferences = changes.Where(e => e.Entity is EstimationPreference).Select(e => e.Entity.Id).ToArray();
+        var related = EstimationPreferences.AsNoTracking().Where(p => p.PersonalPkModelId.HasValue &&
+            ids.Contains(p.PersonalPkModelId.Value) && !changedPreferences.Contains(p.Id));
+        var other = useAsync ? await related.ToListAsync(cancellationToken).ConfigureAwait(false) : related.ToList();
+        foreach (var preference in prefs.Concat(other))
+        {
+            var selected = preference.PersonalPkModelId is { } id ? current.GetValueOrDefault(id) : null;
+            if (!preference.Matches(selected))
+            {
+                throw new InvalidOperationException("Select a matching model revision before saving preferences.");
+            }
+        }
+    }
+
     private async Task ValidateObservationsAsync(bool useAsync, CancellationToken cancellationToken)
     {
         var points = ChangeTracker.Entries<PkObservation>()
@@ -312,13 +438,16 @@ public sealed class HrtDbContext : DbContext
         await LoadLinkTargetsAsync(PersonalPkModels, points.Select(p => p.Entity.ModelId), useAsync, cancellationToken)
             .ConfigureAwait(false);
 
+        var reports = points.Select(p => LabItems.Local.FindEntry(p.Entity.LabItemId)?.Entity.ReportId).OfType<Guid>();
+        await LoadLinkTargetsAsync(LabReports, reports, useAsync, cancellationToken).ConfigureAwait(false);
+
         foreach (var point in points)
         {
             var item = LabItems.Local.FindEntry(point.Entity.LabItemId)?.Entity;
             var model = PersonalPkModels.Local.FindEntry(point.Entity.ModelId)?.Entity;
-            if (item == null || model == null || item.MarkerId != model.MarkerId ||
+            if (item == null || model == null || model.FittedAt is null || item.MarkerId != model.MarkerId ||
                 item.CalibrationReview == CalibrationReview.Excluded || item.ArchivedAt.HasValue ||
-                !item.Value.HasValue)
+                LabReports.Local.FindEntry(item.ReportId)?.Entity.ArchivedAt.HasValue != false || !item.Value.HasValue)
                 throw new ArgumentException("Fit inputs require an eligible numeric result for the model marker.");
 
             point.Property<Guid>(ProfileOwnership.ProfileId).CurrentValue = model.ProfileId;

@@ -19,5 +19,6 @@ public sealed class DataSnapshot
     public List<SymptomDefinition> SymptomDefinitions { get; init; } = [];
     public List<SymptomRecord> SymptomRecords { get; init; } = [];
     public List<Attachment> Attachments { get; init; } = [];
+    public List<EstimationPreference> EstimationPreferences { get; init; } = [];
     public List<PersonalPkModel> PersonalPkModels { get; init; } = [];
 }

@@ -15,8 +15,8 @@ public sealed record CalibrationOptions
     public TimeSpan SampleClusterWidth { get; init; } = TimeSpan.FromHours(6);
     public int MinimumAbsorptionClusters { get; init; } = 3;
 
-    internal double MinimumContributionFor(Hormone hormone) =>
-        MinimumDrugContribution ?? (hormone == Hormone.Estradiol ? 1 : 5);
+    internal double MinimumContributionFor(EstimationTarget hormone) =>
+        MinimumDrugContribution ?? (hormone == EstimationTarget.Estradiol ? 1 : 5);
 
     internal bool IsValid() => MaximumAmplitudeFold is >= 1.01 and <= 100 &&
         MaximumAbsorptionFold is >= 1.01 and <= 20 && LogResidualScale is >= .01 and <= 2 &&

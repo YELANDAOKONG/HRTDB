@@ -40,7 +40,7 @@ public sealed class EstimationTests
     [InlineData("TU", 500, 168, 1378.6476)]
     public void DualDepot_Testosterone_MatchesRecorderAnchorRegression(string code, int mg, int hour, double expected)
     {
-        var result = HormoneEstimator.Run(Request(Hormone.Testosterone), [Direct(IntramuscularInjection, code, mg)]);
+        var result = HormoneEstimator.Run(Request(EstimationTarget.Testosterone), [Direct(IntramuscularInjection, code, mg)]);
 
         Assert.Equal(LabUnit.NgPerDl, result.Unit);
         Assert.Equal(expected, result.At(Start.AddHours(hour)).Exogenous, 7);
@@ -50,7 +50,7 @@ public sealed class EstimationTests
     public void SingleDepot_ChangesOnlyDepotShape_AndKeepsIndependentRouteCoverage()
     {
         var dose = Direct(IntramuscularInjection, "TC", 100);
-        var request = Request(Hormone.Testosterone);
+        var request = Request(EstimationTarget.Testosterone);
         var dual = HormoneEstimator.Run(request, [dose]);
         var single = HormoneEstimator.Run(request with { Model = EstimationModel.SingleDepot }, [dose]);
         var at = Start.AddHours(72);
@@ -103,7 +103,7 @@ public sealed class EstimationTests
     public void ParameterSets_SameOyamaPrior_SeparatesFormulaAndCalibration()
     {
         var dose = Direct(IntramuscularInjection, "TE", 100);
-        var request = Request(Hormone.Testosterone) with { ParameterSetId = "Oyama", Baseline = 10 };
+        var request = Request(EstimationTarget.Testosterone) with { ParameterSetId = "Oyama", Baseline = 10 };
         var dual = HormoneEstimator.Run(request, [dose]);
         var single = HormoneEstimator.Run(request with { Model = EstimationModel.SingleDepot }, [dose]);
         var recorder = HormoneEstimator.Run(request with { ParameterSetId = "Recorder" }, [dose]);
@@ -193,7 +193,7 @@ public sealed class EstimationTests
     {
         var estradiol = Direct(IntramuscularInjection, "EU", 20);
         var testosterone = Direct(IntramuscularInjection, "TC", 100);
-        var unsupported = HormoneEstimator.Run(Request(Hormone.Testosterone) with { ParameterSetId = "Kira", Baseline = 10 }, [testosterone]);
+        var unsupported = HormoneEstimator.Run(Request(EstimationTarget.Testosterone) with { ParameterSetId = "Kira", Baseline = 10 }, [testosterone]);
         var experiment = HormoneEstimator.Run(Request() with { ParameterSetId = "Transmtf" }, [estradiol]);
 
         Assert.Equal(DoseIssue.ExperimentalDepotPrior, Assert.Single(experiment.DoseDiagnostics).Issue);
@@ -240,7 +240,7 @@ public sealed class EstimationTests
         var otherProduct = BuiltInMedicationCatalog.Find("androgel-pump-1-62-percent")!.CreateMedication(_profileId);
         var otherStrength = ProductDose(otherProduct, TransdermalGel, 40.5m);
         otherStrength.AdministrationSite = "Arm";
-        var request = Request(Hormone.Testosterone) with { ParameterSetId = "Oyama" };
+        var request = Request(EstimationTarget.Testosterone) with { ParameterSetId = "Oyama" };
 
         var estimate = HormoneEstimator.Run(request, [onePercent]);
         var mismatch = HormoneEstimator.Run(request, [otherStrength]);
@@ -257,7 +257,7 @@ public sealed class EstimationTests
         var product = Product("T");
         product.BrandName = "Androderm";
         var patch = Patch(product, Start);
-        var result = HormoneEstimator.Run(Request(Hormone.Testosterone) with { ParameterSetId = "Recorder" }, [patch]);
+        var result = HormoneEstimator.Run(Request(EstimationTarget.Testosterone) with { ParameterSetId = "Recorder" }, [patch]);
 
         Assert.Equal(DoseIssue.MissingReleaseRate, Assert.Single(result.DoseDiagnostics).Issue);
         Assert.Empty(result.AppliedParameters);
@@ -466,7 +466,7 @@ public sealed class EstimationTests
         tlandoProduct.CompoundInfo = new() { Ingredients = [new("Testosterone undecanoate", "TU", 112.5m, MedicationDoseUnit.Capsule)] };
         var tlando = ProductDose(tlandoProduct, Oral, 225);
         var andriol = ProductDose(BuiltInMedicationCatalog.Find("andriol-testocaps-40-mg")!.CreateMedication(_profileId), Oral, 40);
-        var request = Request(Hormone.Testosterone);
+        var request = Request(EstimationTarget.Testosterone);
         var supported = HormoneEstimator.Run(request, [tlando]);
         var unsupported = HormoneEstimator.Run(request, [andriol]);
 
@@ -540,7 +540,7 @@ public sealed class EstimationTests
         var product = BuiltInMedicationCatalog.Find("androgel-pump-1-62-percent")!.CreateMedication(_profileId);
         var log = ProductDose(product, TransdermalGel, 40.5m);
         log.AdministrationSite = "Shoulder";
-        var result = HormoneEstimator.Run(Request(Hormone.Testosterone), [log]);
+        var result = HormoneEstimator.Run(Request(EstimationTarget.Testosterone), [log]);
 
         const double kAbs = .05534590723252352;
         const double kElim = .6;
@@ -572,7 +572,7 @@ public sealed class EstimationTests
     public void Calibration_TestosteroneRequiresBaseline_AndConvertsMolarLabAtCollectionInstant()
     {
         var dose = Direct(IntramuscularInjection, "TC", 200);
-        var request = Request(Hormone.Testosterone);
+        var request = Request(EstimationTarget.Testosterone);
         var population = HormoneEstimator.Run(request, [dose]);
         var collected = Start.AddHours(54).AddMinutes(13);
         var total = 115 + 1.4 * population.At(collected).Exogenous;
@@ -806,11 +806,11 @@ public sealed class EstimationTests
     }
 
     [Theory]
-    [InlineData(Hormone.CyproteroneAcetate, "CPA", 100, 3, 284.9988856537512)]
-    [InlineData(Hormone.CyproteroneAcetate, "CPA", 100, 72, 21.396698149005772)]
-    [InlineData(Hormone.Bicalutamide, "BICA", 50, 31, 266.71629422188744)]
-    [InlineData(Hormone.Bicalutamide, "BICAL", 50, 72, 228.35572764619926)]
-    public void OralAntiandrogen_MatchesOyama(Hormone hormone, string code, int mass, int hours, double expected)
+    [InlineData(EstimationTarget.CyproteroneAcetate, "CPA", 100, 3, 284.9988856537512)]
+    [InlineData(EstimationTarget.CyproteroneAcetate, "CPA", 100, 72, 21.396698149005772)]
+    [InlineData(EstimationTarget.Bicalutamide, "BICA", 50, 31, 266.71629422188744)]
+    [InlineData(EstimationTarget.Bicalutamide, "BICAL", 50, 72, 228.35572764619926)]
+    public void OralAntiandrogen_MatchesOyama(EstimationTarget hormone, string code, int mass, int hours, double expected)
     {
         var dose = Direct(Oral, code, mass);
         var request = Request(hormone) with { ParameterSetId = "Oyama", LabMarkerId = null };
@@ -834,11 +834,11 @@ public sealed class EstimationTests
     public void OralModels_MatchSingleAndRepeatedDoses(string set, double cpaPeak, double cpaDay28,
         double bicaPeak, double bicaDay60)
     {
-        var cpa = Request(Hormone.CyproteroneAcetate) with
+        var cpa = Request(EstimationTarget.CyproteroneAcetate) with
         {
             ParameterSetId = set, LabMarkerId = null, AsOf = Start.AddDays(60),
         };
-        var bica = cpa with { Hormone = Hormone.Bicalutamide };
+        var bica = cpa with { Target = EstimationTarget.Bicalutamide };
         double Estimate(EstimationRequest request, string code, int mass, int count, double hours)
         {
             var doses = Enumerable.Range(0, count).Select(day => Direct(Oral, code, mass, Start.AddDays(day)));
@@ -858,7 +858,7 @@ public sealed class EstimationTests
     [Fact]
     public void OralAntiandrogen_IgnoresUnmatchedPatchRemovalAndRejectsFractionOverride()
     {
-        var request = Request(Hormone.CyproteroneAcetate) with { LabMarkerId = null };
+        var request = Request(EstimationTarget.CyproteroneAcetate) with { LabMarkerId = null };
         var removal = Removal(Log(TransdermalPatch, Start), Start);
         var result = HormoneEstimator.Run(request, [Direct(Oral, "CPA", 100), removal]);
         Assert.Empty(result.DoseDiagnostics);
@@ -870,7 +870,7 @@ public sealed class EstimationTests
     [Fact]
     public void OralAntiandrogen_SumsOnlyMatchingIngredientsAndReportsGaps()
     {
-        var request = Request(Hormone.CyproteroneAcetate) with { LabMarkerId = null };
+        var request = Request(EstimationTarget.CyproteroneAcetate) with { LabMarkerId = null };
         var mixed = Log(Oral, Start);
         mixed.CaptureDirectDose([new IngredientAmount("EV", "EV", 2), new IngredientAmount("CPA", "CPA", 1)]);
         var estradiol = HormoneEstimator.Run(Request(), [mixed]);
@@ -886,7 +886,7 @@ public sealed class EstimationTests
     [Fact]
     public void FreeTestosterone_RequiresTotalAndUsesBindingProteins()
     {
-        var request = Request(Hormone.Testosterone);
+        var request = Request(EstimationTarget.Testosterone);
         Assert.Null(HormoneEstimator.Run(request, []).FreeTestosteroneAt(Start));
         var result = HormoneEstimator.Run(request with { Baseline = 500 }, []);
         Assert.Equal(10.85157189862764, result.FreeTestosteroneAt(Start)!.Value, 9);
@@ -899,7 +899,75 @@ public sealed class EstimationTests
         Assert.Throws<ArgumentException>(() => EstimationResult.FreeTestosterone(double.NaN));
     }
 
-    private EstimationRequest Request(Hormone hormone = Hormone.Estradiol) =>
+    [Fact]
+    public void SavedOverrides_ReplaceGeneralAdjustmentAndIgnoreHistoricalParameters()
+    {
+        var product = Product("CPA");
+        var model = new PersonalPkModel
+        {
+            ProfileId = _profileId, TargetId = "CyproteroneAcetate", AlgorithmId = "DualDepot",
+            ParameterSetId = "Oyama", ModelName = "Test", ModelVersion = "1",
+            Parameters = [new() { Name = "ExposureMultiplier", Value = 99, Unit = "1" }],
+        };
+        PkRouteAdjustment Adjustment(Guid? medicationId, decimal multiplier) => new()
+        {
+            ModelId = model.Id, CompoundCode = "CPA", Route = Oral, MedicationId = medicationId, Source = "Test",
+            Settings = [new() { Name = "ExposureMultiplier", DecimalValue = multiplier }],
+        };
+        model.RouteAdjustments = [Adjustment(null, 2), Adjustment(product.Id, 3)];
+        var preference = new EstimationPreference
+        {
+            ProfileId = _profileId, TargetId = model.TargetId, AlgorithmId = model.AlgorithmId,
+            ParameterSetId = model.ParameterSetId, PersonalPkModelId = model.Id, CalibrationMethodId = "None",
+        };
+        var input = new ConcentrationInput(Start.AddHours(3), 70, [Direct(Oral, "CPA", 100), ProductDose(product, Oral, 100)]);
+        var result = HormoneEstimator.Engine.Run(preference, input, model);
+        Assert.Equal(5 * 284.9988856537512, result.At(input.AsOf).Exogenous, 8);
+        model.RouteAdjustments[0] = Adjustment(null, -1);
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input, model));
+    }
+
+    [Fact]
+    public void ExternalAlgorithm_UsesTypedInputAndSettings()
+    {
+        var preference = new EstimationPreference
+        {
+            ProfileId = _profileId, TargetId = "External", AlgorithmId = "Scale", ParameterSetId = "Example",
+            CalibrationMethodId = "Custom", Settings = [new() { Name = "Factor", DecimalValue = 2 }],
+        };
+        var engine = new EstimationEngine<decimal, decimal>(new Dictionary<string, EstimationEngine<decimal, decimal>.Algorithm>
+        {
+            ["Scale"] = (p, _, value) => value * p.Settings.Single().DecimalValue!.Value,
+        });
+        Assert.Equal(6, engine.Run(preference, 3));
+        var input = new ConcentrationInput(Start, 70, []);
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
+        preference.TargetId = "Testosterone";
+        preference.AlgorithmId = "DualDepot";
+        preference.ParameterSetId = "Oyama";
+        preference.CalibrationMethodId = "None";
+        preference.Settings =
+        [
+            new() { Name = "Baseline", DecimalValue = 500, Unit = "ng/dL" },
+            new() { Name = "Shbg", DecimalValue = 40, Unit = "nmol/L" },
+            new() { Name = "Albumin", DecimalValue = 4 },
+        ];
+        var result = HormoneEstimator.Engine.Run(preference, input);
+        Assert.Equal(EstimationResult.FreeTestosterone(500, 40, 4), result.FreeTestosteroneAt(Start));
+        foreach (var invalid in new EstimationSetting[]
+        {
+            new() { Name = "Baseline", DecimalValue = 1, Unit = "ng/mL" },
+            new() { Name = "Unknown", DecimalValue = 1 },
+            new() { Name = "Baseline", TextValue = "1" },
+            new() { Name = "MinimumAbsorptionClusters", DecimalValue = 3.5m },
+        })
+        {
+            preference.Settings = [invalid];
+            Assert.ThrowsAny<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
+        }
+    }
+
+    private EstimationRequest Request(EstimationTarget hormone = EstimationTarget.Estradiol) =>
         new(_profileId, hormone, Start.AddDays(28), 70, EstimationModel.DualDepot, CalibrationMethod.None, _markerId);
 
     private Medication Product(string code) =>

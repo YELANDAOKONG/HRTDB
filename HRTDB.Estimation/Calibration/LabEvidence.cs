@@ -96,7 +96,7 @@ internal static class LabEvidence
             return Exclude(LabDisposition.UnsupportedUnit);
         }
 
-        var weight = request.Hormone == Hormone.Estradiol
+        var weight = request.Target == EstimationTarget.Estradiol
             ? LabUnitConverter.MolecularWeights.Estradiol : LabUnitConverter.MolecularWeights.Testosterone;
         double value;
         try
@@ -119,7 +119,7 @@ internal static class LabEvidence
         }
 
         // Avoid converting an effectively zero predicted exposure into a large log ratio.
-        var minimum = request.CalibrationOptions.MinimumContributionFor(request.Hormone);
+        var minimum = request.CalibrationOptions.MinimumContributionFor(request.Target);
         return history.At(collected.Value, 1) < minimum
             ? Exclude(LabDisposition.InsufficientDrugContribution, value)
             : new(item.Id, collected, LabDisposition.Used, value);

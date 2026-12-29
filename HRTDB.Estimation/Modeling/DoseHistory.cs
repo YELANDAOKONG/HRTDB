@@ -20,27 +20,27 @@ internal sealed class DoseHistory
     private readonly double _bodyWeightKg;
     private readonly ParameterSet _parameterSet;
     private readonly ILookup<(string CompoundCode, RouteOfAdministration Route), RouteParameters> _routes;
-    private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route), RouteAdjustment> _adjustments;
+    private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> _adjustments;
     private ExposureGap? _firstGap;
     private DateTimeOffset? _firstAssumedWear;
     private bool _hasUnverifiableHistory;
 
     public DoseHistory(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs, ParameterSet parameterSet,
-        IReadOnlyDictionary<(string Compound, RouteOfAdministration Route), RouteAdjustment> adjustments)
+        IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> adjustments)
     {
         _bodyWeightKg = request.BodyWeightKg;
         _parameterSet = parameterSet;
-        _routes = parameterSet.EntriesFor(request.Model).Where(entry => entry.Hormone == request.Hormone)
+        _routes = parameterSet.EntriesFor(request.Model).Where(entry => entry.Target == request.Target)
             .ToLookup(entry => (entry.CompoundCode, entry.Route));
         _adjustments = adjustments;
         var cutoff = request.AsOf;
         var cutoffDate = DateOnly.FromDateTime(cutoff.UtcDateTime);
-        var parentCode = request.Hormone switch
+        var parentCode = request.Target switch
         {
-            Hormone.Estradiol => "E2",
-            Hormone.Testosterone => "T",
-            Hormone.CyproteroneAcetate => "CPA",
-            Hormone.Bicalutamide => "BICA",
+            EstimationTarget.Estradiol => "E2",
+            EstimationTarget.Testosterone => "T",
+            EstimationTarget.CyproteroneAcetate => "CPA",
+            EstimationTarget.Bicalutamide => "BICA",
             _ => throw new ArgumentOutOfRangeException(nameof(request)),
         };
         var entries = medicationLogs.Where(log => log.ProfileId == request.ProfileId)
@@ -84,7 +84,7 @@ internal sealed class DoseHistory
 
             if (log.EventType is PatchRemoved or ImplantRemoved)
             {
-                if (request.Hormone is Hormone.Estradiol or Hormone.Testosterone &&
+                if (request.Target is EstimationTarget.Estradiol or EstimationTarget.Testosterone &&
                     log.EventType == PatchRemoved && log.Status == MedicationStatus.Completed &&
                     !HasUnverifiableVersion(log, cutoff) &&
                     (log.StartEventId is not { } startId || !starts.Contains(startId)))
@@ -187,7 +187,8 @@ internal sealed class DoseHistory
             return;
         }
 
-        var adjustment = _adjustments.GetValueOrDefault((code, log.Route));
+        var adjustment = _adjustments.GetValueOrDefault((code, log.Route, log.MedicationId))
+            ?? _adjustments.GetValueOrDefault((code, log.Route, null));
         parameters = adjustment?.Apply(parameters) ?? parameters;
         if (log.EventType == PatchApplied)
         {
@@ -195,7 +196,7 @@ internal sealed class DoseHistory
             return;
         }
 
-        var amount = parameters.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide
+        var amount = parameters.Target is EstimationTarget.CyproteroneAcetate or EstimationTarget.Bicalutamide
             ? ingredient.CompoundMassMg : ingredient.ActiveEquivalentMg;
         if (log.IsDoseUnknown || log.IsDoseEstimated || amount is not > 0)
         {
@@ -257,12 +258,12 @@ internal sealed class DoseHistory
         double mass, RouteAdjustment? adjustment)
     {
         var site = log.AdministrationSite?.Trim().ToUpperInvariant();
-        var siteFactor = (route.Hormone, site) switch
+        var siteFactor = (route.Target, site) switch
         {
             (_, "ARM" or "UPPER ARM") => 1,
-            (Hormone.Testosterone, "SHOULDER" or "SHOULDERS") => 1,
-            (Hormone.Estradiol, "THIGH") => 1,
-            (Hormone.Estradiol, "ABDOMEN") => 1.1,
+            (EstimationTarget.Testosterone, "SHOULDER" or "SHOULDERS") => 1,
+            (EstimationTarget.Estradiol, "THIGH") => 1,
+            (EstimationTarget.Estradiol, "ABDOMEN") => 1.1,
             _ => 0
         };
         if (siteFactor == 0 || log.GelAreaCm2 is <= 0 || log.GelWashAfterHours is < 0)
@@ -271,7 +272,7 @@ internal sealed class DoseHistory
             return;
         }
 
-        if (model != EstimationModel.DualDepotWithLayeredGel || route.Hormone != Hormone.Estradiol)
+        if (model != EstimationModel.DualDepotWithLayeredGel || route.Target != EstimationTarget.Estradiol)
         {
             if (log.GelWashAfterHours is not null)
             {

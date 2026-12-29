@@ -10,14 +10,20 @@ namespace HRTDB.Estimation.Core;
 // Source: Kira src/pk/index.ts (model choice independent of calibration and evaluation times).
 public static class HormoneEstimator
 {
+    public static EstimationEngine<ConcentrationInput, EstimationResult> Engine { get; } =
+        new(Enum.GetNames<EstimationModel>().ToDictionary(id => id,
+            _ => (EstimationEngine<ConcentrationInput, EstimationResult>.Algorithm)ConcentrationEngine.Estimate));
+
     /// <summary>Estimate exogenous hormone from a single profile's snapshots. No state is written back.</summary>
     public static EstimationResult Run(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs,
         IEnumerable<LabReport>? labReports = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(medicationLogs);
-        if (request.ProfileId == Guid.Empty || request.AsOf == default ||
-            !Enum.IsDefined(request.Hormone) || !Enum.IsDefined(request.Model) || !Enum.IsDefined(request.Calibration) ||
+        if (new[] { request.ShbgNmolPerL, request.AlbuminGPerDl }.Any(value => value.HasValue &&
+            (request.Target != EstimationTarget.Testosterone || !double.IsFinite(value.Value) || value.Value < 0)) ||
+            request.ProfileId == Guid.Empty || request.AsOf == default ||
+            !Enum.IsDefined(request.Target) || !Enum.IsDefined(request.Model) || !Enum.IsDefined(request.Calibration) ||
             !double.IsFinite(request.BodyWeightKg) || request.BodyWeightKg < 1 ||
             (request.Baseline is { } baseline && (!double.IsFinite(baseline) || baseline < 0)))
         {
@@ -37,9 +43,9 @@ public static class HormoneEstimator
 
         var parameterSet = ParameterCatalog.Find(request.ParameterSetId)
             ?? throw new ArgumentException("Provide a registered parameter set ID.", nameof(request));
-        if (request.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide &&
+        if (request.Target is EstimationTarget.CyproteroneAcetate or EstimationTarget.Bicalutamide &&
             (request.Calibration != CalibrationMethod.None || request.LabMarkerId is not null ||
-             request.Baseline is not (null or 0) || !parameterSet.Entries.Any(entry => entry.Hormone == request.Hormone)))
+             request.Baseline is not (null or 0) || !parameterSet.Entries.Any(entry => entry.Target == request.Target)))
         {
             throw new ArgumentException("Oral antiandrogens require a supported parameter set, zero baseline and no lab fitting.", nameof(request));
         }
@@ -47,11 +53,11 @@ public static class HormoneEstimator
         var adjustments = ValidateAdjustments(request, parameterSet);
         request = request with { AsOf = request.AsOf.ToUniversalTime() };
         var history = new DoseHistory(request, medicationLogs, parameterSet, adjustments);
-        var unit = request.Hormone switch
+        var unit = request.Target switch
         {
-            Hormone.Estradiol => LabUnit.PgPerMl,
-            Hormone.Testosterone => LabUnit.NgPerDl,
-            Hormone.CyproteroneAcetate or Hormone.Bicalutamide => LabUnit.NgPerMl,
+            EstimationTarget.Estradiol => LabUnit.PgPerMl,
+            EstimationTarget.Testosterone => LabUnit.NgPerDl,
+            EstimationTarget.CyproteroneAcetate or EstimationTarget.Bicalutamide => LabUnit.NgPerMl,
             _ => throw new ArgumentOutOfRangeException(nameof(request)),
         };
         var labs = LabEvidence.Collect(request, history, labReports ?? [], unit);
@@ -70,7 +76,7 @@ public static class HormoneEstimator
         return new(request, unit, history, fit, results.ToImmutable(), parameterSet.Info);
     }
 
-    private static Dictionary<(string Compound, RouteOfAdministration Route), RouteAdjustment> ValidateAdjustments(
+    private static Dictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> ValidateAdjustments(
         EstimationRequest request, ParameterSet parameterSet)
     {
         if (request.RouteAdjustments.IsDefault)
@@ -78,7 +84,7 @@ public static class HormoneEstimator
             throw new ArgumentException("Route adjustments must be an initialized collection.", nameof(request));
         }
 
-        var adjustments = new Dictionary<(string, RouteOfAdministration), RouteAdjustment>();
+        var adjustments = new Dictionary<(string, RouteOfAdministration, Guid?), RouteAdjustment>();
         foreach (var adjustment in request.RouteAdjustments)
         {
             if (adjustment is null || ParameterCatalog.CanonicalCompoundCode(adjustment.CompoundCode) is not { Length: > 0 } compound)
@@ -86,16 +92,17 @@ public static class HormoneEstimator
                 throw new ArgumentException("Each route adjustment requires a compound code.", nameof(request));
             }
 
-            var parameters = parameterSet.EntriesFor(request.Model).Where(entry => entry.Hormone == request.Hormone &&
+            var parameters = parameterSet.EntriesFor(request.Model).Where(entry => entry.Target == request.Target &&
                 entry.CompoundCode == compound && entry.Route == adjustment.Route);
             if (!parameters.Any() || parameters.Any(entry => !adjustment.IsValidFor(entry, request.Model)))
             {
                 throw new ArgumentException("Route adjustments require valid values and a source for a supported compound and route.", nameof(request));
             }
 
-            if (!adjustments.TryAdd((compound, adjustment.Route), adjustment))
+            if (adjustment.MedicationId == Guid.Empty ||
+                !adjustments.TryAdd((compound, adjustment.Route, adjustment.MedicationId), adjustment))
             {
-                throw new ArgumentException("Provide at most one adjustment per compound and route.", nameof(request));
+                throw new ArgumentException("Provide at most one adjustment per compound, route and medication scope.", nameof(request));
             }
         }
 

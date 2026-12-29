@@ -1,0 +1,6 @@
+using HRTDB.Domain.Models;
+
+namespace HRTDB.Estimation.Core;
+
+public sealed record ConcentrationInput(DateTimeOffset AsOf, double BodyWeightKg,
+    IEnumerable<MedicationLog> MedicationLogs, IEnumerable<LabReport>? LabReports = null);

@@ -134,7 +134,8 @@ public sealed class ProfileOwnershipTests
         var secondReport = CreateReport(second, shared.Id);
         var model = new PersonalPkModel
         {
-            ProfileId = first.Id, MedicationId = firstMedication.Id, MarkerId = shared.Id, ModelName = "Model", ModelVersion = "1",
+            TargetId = "Estradiol", AlgorithmId = "DualDepot", ParameterSetId = "HRTDB",
+            ProfileId = first.Id, MarkerId = shared.Id, ModelName = "Model", ModelVersion = "1",
         };
         db.AddRange(first, second, secondMarker, firstMedication, firstReport, secondReport, model);
         await db.SaveChangesAsync();
@@ -144,24 +145,34 @@ public sealed class ProfileOwnershipTests
         db.LabItems.Add(firstItem);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+        var draft = await db.PersonalPkModels.SingleAsync();
+        draft.FittedAt = DateTimeOffset.UtcNow;
+        draft.FitMethod = "Sample";
         db.PkObservations.Add(CreateObservation(model.Id, firstItem.Id));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        await AssertRejectedAsync(db, CreateObservation(model.Id, Assert.Single(secondReport.Items).Id));
+        var other = new PersonalPkModel
+        {
+            TargetId = "Estradiol", AlgorithmId = "DualDepot", ParameterSetId = "HRTDB",
+            ProfileId = first.Id, MarkerId = shared.Id, ModelName = "Other", ModelVersion = "1",
+            FittedAt = DateTimeOffset.UtcNow, FitMethod = "Sample",
+        };
+        other.Observations.Add(CreateObservation(other.Id, Assert.Single(secondReport.Items).Id));
+        await AssertRejectedAsync(db, other);
         await AssertRejectedAsync(db, new LabItem
         {
             ReportId = firstReport.Id, MarkerId = secondMarker.Id, Value = 20, Unit = LabUnit.PgPerMl,
         }, CheckConstraint);
         await AssertRejectedAsync(db, new PersonalPkModel
         {
-            ProfileId = first.Id, MedicationId = firstMedication.Id, MarkerId = secondMarker.Id, ModelName = "Model", ModelVersion = "2",
+            TargetId = "Estradiol", AlgorithmId = "DualDepot", ParameterSetId = "HRTDB",
+            ProfileId = first.Id, MarkerId = secondMarker.Id, ModelName = "Model", ModelVersion = "2",
         }, CheckConstraint);
 
         var storedItem = await db.LabItems.SingleAsync(item => item.Id == firstItem.Id);
         storedItem.MarkerId = secondMarker.Id;
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Equal(CheckConstraint, Assert.IsType<SqliteException>(error.InnerException).SqliteExtendedErrorCode);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
         db.ChangeTracker.Clear();
         Assert.Equal(shared.Id, await db.LabItems.Where(item => item.Id == firstItem.Id).Select(item => item.MarkerId).SingleAsync());
     }

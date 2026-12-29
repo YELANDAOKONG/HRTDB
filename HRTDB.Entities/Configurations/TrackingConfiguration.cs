@@ -80,12 +80,42 @@ internal static class TrackingConfiguration
 
         var models = builder.Entity<PersonalPkModel>();
         models.HasProfile();
-        models.HasOne<Medication>().WithMany().HasForeignKey(m => new { m.MedicationId, m.ProfileId })
-            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
         models.HasScopedMarker();
-        models.Property(m => m.Route).HasConversion<string>();
-        models.HasIndex(m => new { m.MedicationId, m.Route, m.MarkerId, m.ModelName, m.ModelVersion, m.Revision })
-            .IsUnique();
+        models.HasIndex(m => new { m.SeriesId, m.Revision }).IsUnique();
+
+        var preferences = builder.Entity<EstimationPreference>();
+        preferences.HasProfile();
+        preferences.HasScopedMarker();
+        preferences.OwnsMany(p => p.Settings, settings =>
+        {
+            settings.WithOwner().HasForeignKey("OwnerId");
+            settings.HasKey("OwnerId", nameof(EstimationSetting.Name));
+        });
+        preferences.HasIndex(p => new { p.ProfileId, p.TargetId }).IsUnique().HasFilter("ArchivedAt IS NULL");
+        preferences.HasOne<PersonalPkModel>().WithMany().HasForeignKey(p => new { p.PersonalPkModelId, p.ProfileId })
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId }).OnDelete(DeleteBehavior.Restrict);
+
+        var adjustments = builder.Entity<PkRouteAdjustment>();
+        adjustments.Property<Guid>(ProfileOwnership.ProfileId).ValueGeneratedNever();
+        adjustments.Property(a => a.Route).HasConversion<string>();
+        adjustments.Property<string>("CanonicalCode").IsRequired();
+        models.HasMany(m => m.RouteAdjustments).WithOne()
+            .HasForeignKey(nameof(PkRouteAdjustment.ModelId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(m => new { m.Id, m.ProfileId });
+        models.Navigation(m => m.RouteAdjustments).AutoInclude();
+        adjustments.HasOne<Medication>().WithMany()
+            .HasForeignKey(nameof(PkRouteAdjustment.MedicationId), ProfileOwnership.ProfileId)
+            .HasPrincipalKey(nameof(Medication.Id), ProfileOwnership.ProfileId).OnDelete(DeleteBehavior.Restrict);
+        adjustments.OwnsMany(p => p.Settings, settings =>
+        {
+            settings.WithOwner().HasForeignKey("OwnerId");
+            settings.HasKey("OwnerId", nameof(EstimationSetting.Name));
+        });
+        adjustments.HasIndex("ModelId", "CanonicalCode", "Route", "MedicationId")
+            .IsUnique().HasFilter("ArchivedAt IS NULL AND MedicationId IS NOT NULL");
+        adjustments.HasIndex("ModelId", "CanonicalCode", "Route")
+            .IsUnique().HasFilter("ArchivedAt IS NULL AND MedicationId IS NULL");
+
         models.HasMany(m => m.Parameters).WithOne().HasForeignKey(p => p.ModelId);
         var observations = builder.Entity<PkObservation>();
         observations.Property<Guid>(ProfileOwnership.ProfileId).ValueGeneratedNever();

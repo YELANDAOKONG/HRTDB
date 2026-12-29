@@ -14,6 +14,45 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    public void ExternalEstimates_PreserveTypedSettingsAndCheckReferences(DataFormat format)
+    {
+        var profile = new Profile();
+        var model = new PersonalPkModel
+        {
+            ProfileId = profile.Id, TargetId = "External", AlgorithmId = "Example", ParameterSetId = "Example.v1",
+            ModelName = "Test", ModelVersion = "1", FittedAt = DateTimeOffset.UtcNow, FitMethod = "Custom",
+        };
+        var preference = new EstimationPreference
+        {
+            ProfileId = profile.Id, TargetId = model.TargetId, AlgorithmId = model.AlgorithmId,
+            ParameterSetId = model.ParameterSetId, CalibrationMethodId = "External", PersonalPkModelId = model.Id,
+            Settings =
+            [
+                new() { Name = "Scale", DecimalValue = 0, Unit = "1" },
+                new() { Name = "Enabled", BooleanValue = false },
+                new() { Name = "Mode", TextValue = "Example" },
+            ],
+        };
+        var snapshot = new DataSnapshot
+        {
+            Profiles = [profile], EstimationPreferences = [preference], PersonalPkModels = [model],
+        };
+        var result = HrtDbData.Import(HrtDbData.Export(snapshot, format), format);
+        Assert.Equal(preference.Settings, Assert.Single(result.EstimationPreferences).Settings);
+        model.ArchivedAt = DateTimeOffset.UtcNow;
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+        preference.ArchivedAt = model.ArchivedAt;
+        HrtDbData.Export(snapshot, format);
+        preference.Settings.Add(new() { Name = "Scale", DecimalValue = 3 });
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+        preference.Settings = [new() { Name = "Invalid", TextValue = "1", DecimalValue = 1 }];
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
     public void BodyMeasurements_RequireIndependentUnits(DataFormat format)
     {
         var profile = new Profile();
@@ -225,7 +264,7 @@ public sealed class HrtDbDataTests
     [Fact]
     public void Import_UnknownMember_IsRejected()
     {
-        var data = "{\"GeneralVersion\":{\"Major\":0,\"Minor\":0,\"Patch\":0,\"Revision\":0},\"Profiles\":[],\"Medications\":[],\"MedicationLogs\":[],\"MedicationPlans\":[],\"InventoryLots\":[],\"LabMarkers\":[],\"LabReports\":[],\"BodyMeasurementRecords\":[],\"GeneralMeasurementRecords\":[],\"JournalRecords\":[],\"MedicalEvents\":[],\"SymptomDefinitions\":[],\"SymptomRecords\":[],\"Attachments\":[],\"PersonalPkModels\":[],\"Unknown\":true}"u8.ToArray();
+        var data = "{\"GeneralVersion\":{\"Major\":0,\"Minor\":0,\"Patch\":0,\"Revision\":0},\"Profiles\":[],\"Medications\":[],\"MedicationLogs\":[],\"MedicationPlans\":[],\"InventoryLots\":[],\"LabMarkers\":[],\"LabReports\":[],\"BodyMeasurementRecords\":[],\"GeneralMeasurementRecords\":[],\"JournalRecords\":[],\"MedicalEvents\":[],\"SymptomDefinitions\":[],\"SymptomRecords\":[],\"Attachments\":[],\"EstimationPreferences\":[],\"PersonalPkModels\":[],\"Unknown\":true}"u8.ToArray();
 
         Assert.Throws<InvalidDataException>(() => HrtDbData.Import(data, DataFormat.Json));
     }

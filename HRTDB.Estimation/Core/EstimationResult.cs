@@ -45,14 +45,15 @@ public sealed class EstimationResult
     public ImmutableArray<LabDiagnostic> LabDiagnostics { get; }
 
     /// <summary>Vermeulen free T in ng/dL. Requires a complete total T including an explicit baseline.</summary>
-    public double? FreeTestosteroneAt(DateTimeOffset at, double shbgNmolPerL = 30, double albuminGPerDl = 4.3)
+    public double? FreeTestosteroneAt(DateTimeOffset at, double? shbgNmolPerL = null, double? albuminGPerDl = null)
     {
-        if (Request.Hormone != Hormone.Testosterone)
+        if (Request.Target != EstimationTarget.Testosterone)
         {
             throw new InvalidOperationException("Free testosterone requires a testosterone request.");
         }
 
-        return At(at).Total is { } total ? FreeTestosterone(total, shbgNmolPerL, albuminGPerDl) : null;
+        return At(at).Total is { } total ? FreeTestosterone(total,
+            shbgNmolPerL ?? Request.ShbgNmolPerL ?? 30, albuminGPerDl ?? Request.AlbuminGPerDl ?? 4.3) : null;
     }
 
     /// <summary>Vermeulen binding calculation. Total and free testosterone are both in ng/dL.</summary>
@@ -75,7 +76,7 @@ public sealed class EstimationResult
     /// <summary>Evaluate at an exact instant. After the cutoff only the known administrations are projected.</summary>
     public ConcentrationEstimate At(DateTimeOffset at)
     {
-        var baseline = Request.Hormone is Hormone.CyproteroneAcetate or Hormone.Bicalutamide ? 0 : Request.Baseline;
+        var baseline = Request.Target is EstimationTarget.CyproteroneAcetate or EstimationTarget.Bicalutamide ? 0 : Request.Baseline;
         var incomplete = _history.IsIncompleteAt(at);
         var exogenous = Amplitude * _history.At(at, DepotAbsorption);
         return new(at.ToUniversalTime(), exogenous, incomplete ? null : baseline + exogenous,

@@ -83,12 +83,19 @@ public sealed class DomainPersistenceTests
         var file = new Attachment { MedicalEventId = medical.Id, FileName = "sample.bin", Content = [1] };
         var model = new PersonalPkModel
         {
-            ProfileId = profile.Id, ModelName = "Sample model", ModelVersion = "1", MedicationId = product.Id, MarkerId = marker.Id,
+            TargetId = "Estradiol", AlgorithmId = "DualDepot", ParameterSetId = "HRTDB",
+            ProfileId = profile.Id, ModelName = "Sample model", ModelVersion = "1", MarkerId = marker.Id,
+            RouteAdjustments = [new PkRouteAdjustment { CompoundCode = "E2", MedicationId = product.Id, Source = "Sample" }],
             FittedAt = offsetTime, FitMethod = "Sample method",
             Parameters = [new PkParameter { Name = "rate", Value = 1, Unit = "1/h" }],
             Observations = [new PkObservation { LabItemId = item.Id, CollectedAt = offsetTime, Observed = 40, Predicted = 35, Unit = "pg/mL" }],
         };
 
+        db.EstimationPreferences.Add(new EstimationPreference
+        {
+            TargetId = model.TargetId, AlgorithmId = model.AlgorithmId, ParameterSetId = model.ParameterSetId,
+            CalibrationMethodId = "None", ProfileId = profile.Id, PersonalPkModelId = model.Id,
+        });
         db.AddRange(product, profile, body, general, journal, marker, report, plan, lot, medical, symptom, symptomRecord, file, model);
         db.MedicationLogs.Add(MedicationLogEntity.FromDomain(plannedLog));
         await db.SaveChangesAsync();
@@ -141,6 +148,8 @@ public sealed class DomainPersistenceTests
         Assert.True(storedSymptom.StartedAt.EqualsExact(now));
         Assert.Equal(file.Content, (await db.Attachments.SingleAsync()).Content);
         var storedModel = await db.PersonalPkModels.SingleAsync();
+        Assert.Equal(model.Id, (await db.EstimationPreferences.SingleAsync()).PersonalPkModelId);
+        Assert.Equal(product.Id, Assert.Single(storedModel.RouteAdjustments).MedicationId);
         Assert.Equal(model.Id, Assert.Single(storedModel.Parameters).ModelId);
         Assert.Equal(TimeSpan.Zero, storedModel.FittedAt!.Value.Offset);
         var storedObservation = Assert.Single(storedModel.Observations);
@@ -265,6 +274,72 @@ public sealed class DomainPersistenceTests
         db.ChangeTracker.Clear();
 
         Assert.Equal(batchNumber, (await db.InventoryLots.SingleAsync()).BatchNumber);
+    }
+
+    [Fact]
+    public async Task Preferences_EnforceScopeAndProtectFittedSettings()
+    {
+        await using var db = CreateContext();
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+        var profile = new Profile();
+        var model = new PersonalPkModel
+        {
+            ProfileId = profile.Id, TargetId = "External", AlgorithmId = "Custom", ParameterSetId = "A",
+            ModelName = "Example", ModelVersion = "1", FittedAt = DateTimeOffset.UtcNow, FitMethod = "External",
+            RouteAdjustments =
+            [
+                new() { CompoundCode = "Example", Source = "Test", Settings = [new() { Name = "Scale", DecimalValue = 2 }] },
+            ],
+        };
+        EstimationPreference Preference() => new()
+        {
+            ProfileId = profile.Id, TargetId = model.TargetId, AlgorithmId = model.AlgorithmId,
+            ParameterSetId = model.ParameterSetId, PersonalPkModelId = model.Id, CalibrationMethodId = "Other",
+            Settings = [new() { Name = "Mode", TextValue = "Example" }, new() { Name = "Enabled", BooleanValue = false }],
+        };
+        var preference = Preference();
+        db.AddRange(profile, model, preference);
+        for (var i = 0; i < 2; i++)
+        {
+            var archived = Preference();
+            archived.ArchivedAt = DateTimeOffset.UtcNow;
+            db.Add(archived);
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        db.Add(Preference());
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var row = await db.PkRouteAdjustments.SingleAsync();
+        Assert.Equal(2m, Assert.Single(row.Settings).DecimalValue);
+        row.Settings.Clear();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var active = await db.EstimationPreferences.SingleAsync(p => p.ArchivedAt == null);
+        Assert.False(active.Settings.Single(s => s.Name == "Enabled").BooleanValue);
+        active.Settings.Add(new() { Name = "Invalid", BooleanValue = true, DecimalValue = 2 });
+        await Assert.ThrowsAsync<ArgumentException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        db.Add(new PersonalPkModel
+        {
+            ProfileId = profile.Id, TargetId = "Other", AlgorithmId = "Custom", ParameterSetId = "A",
+            SeriesId = model.SeriesId, Revision = 2, ModelName = "Example", ModelVersion = "2",
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var fitted = await db.PersonalPkModels.SingleAsync();
+        fitted.ArchivedAt = DateTimeOffset.UtcNow;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        (await db.EstimationPreferences.SingleAsync(p => p.ArchivedAt == null)).PersonalPkModelId = null;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        db.RemoveRange(await db.EstimationPreferences.ToListAsync());
+        db.Remove(await db.PersonalPkModels.SingleAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        db.Remove(await db.Profiles.SingleAsync());
+        await db.SaveChangesAsync();
+        Assert.Empty(await db.PersonalPkModels.ToListAsync());
     }
 
     private static HrtDbContext CreateContext() => new(new DbContextOptionsBuilder<HrtDbContext>()

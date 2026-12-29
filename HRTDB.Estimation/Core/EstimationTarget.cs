@@ -1,6 +1,6 @@
 namespace HRTDB.Estimation.Core;
 
-public enum Hormone
+public enum EstimationTarget
 {
     Estradiol,
     Testosterone,

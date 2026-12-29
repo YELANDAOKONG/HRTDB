@@ -17,7 +17,7 @@ internal sealed record ParameterSet(ParameterSetInfo Info, ImmutableArray<RouteP
         }
 
         var entries = Entries.Where(entry => entry is not
-            { Hormone: Hormone.Estradiol, Route: RouteOfAdministration.TransdermalGel });
+            { Target: EstimationTarget.Estradiol, Route: RouteOfAdministration.TransdermalGel });
         return LayeredGelRoute is { } gel ? entries.Append(gel) : entries;
     }
 }

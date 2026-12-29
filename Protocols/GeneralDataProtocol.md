@@ -53,6 +53,7 @@ Medication log, measurement, journal, and lab collection and report date/time pa
 | `SymptomDefinitions` | `SymptomDefinition[]` |
 | `SymptomRecords` | `SymptomRecord[]` |
 | `Attachments` | `Attachment[]` |
+| `EstimationPreferences` | `EstimationPreference[]` |
 | `PersonalPkModels` | `PersonalPkModel[]` |
 
 An export contains all records in the dataset, including archived records and both built-in and custom lab markers present in the dataset. There may be zero, one, or multiple profiles. Records with a `ProfileId` reference a profile in the same snapshot; the root collections remain flat. Write an empty array for each collection with no records. Partial exports are not defined.
@@ -83,12 +84,15 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `SymptomDefinition` | `ProfileId: Uuid`, `Name: String`, `Description: String?` |
 | `SymptomRecord` | `ProfileId: Uuid`, `SymptomDefinitionId: Uuid`, `JournalRecordId: Uuid?`, `StartedAt: DateTimeOffset`, `EndedAt: DateTimeOffset?`, `Severity: Int32?`, `Notes: String?` |
 | `Attachment` | `LabReportId: Uuid?`, `MedicationId: Uuid?`, `MedicalEventId: Uuid?`, `JournalRecordId: Uuid?`, `FileName: String`, `ContentType: String`, `Content: Bytes` |
-| `PersonalPkModel` | `ProfileId: Uuid`, `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MedicationId: Uuid`, `Route: RouteOfAdministration`, `MarkerId: Uuid`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
+| `EstimationPreference` | `ProfileId: Uuid`, `TargetId: String`, `AlgorithmId: String`, `ParameterSetId: String`, `PersonalPkModelId: Uuid?`, `MarkerId: Uuid?`, `CalibrationMethodId: String`, `Settings: EstimationSetting[]` |
+| `PersonalPkModel` | `ProfileId: Uuid`, `TargetId: String`, `AlgorithmId: String`, `ParameterSetId: String`, `SeriesId: Uuid`, `ModelName: String`, `ModelVersion: String`, `Revision: Int32`, `MarkerId: Uuid?`, `FitMethod: String?`, `FittedAt: DateTimeOffset?`, `Notes: String?`, `RouteAdjustments: PkRouteAdjustment[]`, `Parameters: PkParameter[]`, `Observations: PkObservation[]` |
+| `PkRouteAdjustment` | `ModelId: Uuid`, `CompoundCode: String`, `Route: RouteOfAdministration`, `MedicationId: Uuid?`, `Source: String`, `Settings: EstimationSetting[]` |
 | `PkParameter` | `ModelId: Uuid`, `Name: String`, `Value: Decimal`, `Unit: String` |
 | `PkObservation` | `ModelId: Uuid`, `LabItemId: Uuid`, `CollectedAt: DateTimeOffset`, `Observed: Decimal`, `Predicted: Decimal`, `Unit: String`, `Residual: Decimal` |
 
 | Nested value | Members |
 | --- | --- |
+| `EstimationSetting` | `Name: String`, `DecimalValue: Decimal?`, `BooleanValue: Boolean?`, `TextValue: String?`, `Unit: String?` |
 | `CompoundInfo` | `VehicleOrBase: String?`, `Notes: String?`, `GramsPerPump: Decimal?`, `MlPerPump: Decimal?`, `GramsPerSachet: Decimal?`, `ContainerVolumeMl: Decimal?`, `ContainerWeightGrams: Decimal?`, `Ingredients: ActiveIngredient[]` |
 | `ActiveIngredient` | `SubstanceName: String`, `SubstanceCode: String?`, `Strength: Decimal`, `PerUnit: MedicationDoseUnit`, `IsPercent: Boolean` |
 | `DoseSnapshot` | `MedicationId: Uuid?`, `GenericName: String`, `BrandName: String?`, `SubstanceCode: String?`, `ProductCode: String?`, `DosageForm: String?`, `IsCompounded: Boolean`, `Formulation: CompoundInfo?`, `PatchReleaseMcgPerDay: Decimal?`, `Quantity: Decimal?`, `Unit: MedicationDoseUnit?`, `Ingredients: IngredientDose[]` |
@@ -103,15 +107,25 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 
 - Each tracked record appears once, with IDs unique within its record type across the snapshot. A `StockEntry.Id` is unique within its lot. References resolve by ID and target type inside the same snapshot, including references to archived records; their declaration order is irrelevant.
 - A present `ProfileId` must be non-zero and refer to a `Profile`. References between profile-owned records must stay within that profile. Built-in lab markers (`IsBuiltIn: true`) have no `ProfileId` and are shared; custom markers require a `ProfileId` and may be referenced only within that profile.
-- `MedicationPlan.Doses`, `LabReport.Items`, and `PersonalPkModel.Parameters` and `Observations` are the only locations for those child records. Children inherit the owning profile; do not write a separate `ProfileId` for them. Preserve their respective `PlanId`, `ReportId`, and `ModelId`; each must match its containing record's `Id`.
-- `MedicationId` refers to a `Medication`; `MarkerId` refers to a `LabMarker`; `SymptomDefinitionId` and `JournalRecordId` refer to a `SymptomDefinition` and `JournalRecord`; `LabItemId` refers to a nested `LabItem`. The lab item must belong to the fit's profile. Marker agreement is checked when linking the fit input, not when exporting it. Preserve the observed and predicted values at fit time even if the linked lab item's value or marker has since changed.
+- `MedicationPlan.Doses`, `LabReport.Items`, and `PersonalPkModel.Parameters`, `RouteAdjustments` and `Observations` are the only locations for those child records. Children inherit the owning profile; do not write a separate `ProfileId` for them. Preserve their respective `PlanId`, `ReportId`, and `ModelId`; each must match its containing record's `Id`.
+- `MedicationId` refers to a `Medication`; `MarkerId` refers to a `LabMarker`; `SymptomDefinitionId` and `JournalRecordId` refer to a `SymptomDefinition` and `JournalRecord`; `LabItemId` refers to a nested `LabItem`. The lab item must belong to the fit's profile. The referenced result must retain the model marker. Preserve the observed and predicted values at fit time across later corrections.
 - A `PlanDose` uses a positive `Quantity` and an `IntervalDays` of at least one. Recurrence counts UTC days from `EffectiveFrom`, or `MedicationPlan.StartsOn` if absent, and applies any `Weekdays` filter. An empty `Weekdays` array applies no weekday filter. Plan and dose end dates are inclusive.
 - An attachment has exactly one non-null parent reference, to the indicated lab report, medication, medical event, or journal record. It inherits that parent's profile. Its `Content` is the non-empty original byte sequence; preserve `FileName` and `ContentType`. A filename is metadata, not a path. Do not fetch or execute referenced content.
 - Export original lab result and unit text alongside any numeric readings. A censored or qualitative value is not necessarily a number. `ProductCode` is optional catalog metadata, not a reference to a catalog entry; `BatchNumber` is optional inventory lot metadata, not a substitute for a lot ID.
 - Every `PkObservation` must include `Residual`, including when it is zero. Writers compute it as `Observed - Predicted` in the same unit using the values recorded at fit time. Readers require a valid `Decimal` in the selected format and recompute the residual from those two values. A different numeric value on the wire does not override the computed result.
 - The static medication catalog, generated `ScheduledDose` values, `InventoryLot.Remaining`, and `InventoryLot.IsLow` are not exported. Built-in `LabMarker` records are exported as data, not regenerated from the library on read.
 
-### Medication logs and snapshots
+### Estimation preferences and personal models
+
+- At most one active preference per profile and target. Archived preferences may coexist. A preference pins a specific model record by ID. Profile, target, algorithm and parameter set must match. An active preference requires an active selected revision.
+- A series ID identifies one profile and target globally. Each revision is positive and unique within its series. Give each revision and its children new record IDs. A copy to another profile requires a new series ID.
+- A model can exist without a medication, marker or fit. Supply fit time and nonblank method together. Observations also require a marker matching each referenced result in the same profile. A new fit requires eligible numeric results. Preserve historical observations across lab corrections, exclusions and archival. Keep referenced marker identities intact. Fitted revisions are immutable except for archival and notes. Delete fitted history only when clearing the entire profile.
+- TargetId, AlgorithmId, ParameterSetId and CalibrationMethodId are nonblank, case-sensitive strings. Preserve unrecognized IDs and external fits. A reader does not need the algorithm to exchange its configuration. Execution requires a registered algorithm and supported configuration.
+- Each Settings collection is an unordered set keyed by the case-sensitive Name. Names are nonblank without surrounding whitespace. Supply exactly one of DecimalValue, BooleanValue and TextValue. Zero, false and empty text count as values. An optional Unit must be nonblank. Each value is a scalar. Never serialize an object or array into TextValue. The algorithm defines keys, types, units, ranges and defaults.
+- Each active adjustment is unique by model, canonical compound code, route and optional medication ID. Trim and uppercase codes, mapping EEN to EN and BICAL to BICA. A matching medication-specific adjustment replaces the general adjustment for the same compound and route. Direct doses use general adjustments.
+- Parameters and observations document a fit. The built-in concentration estimator applies active route adjustments and recalibrates according to the preference. It does not interpret historical parameters as overrides.
+
+### Medication logs### Medication logs and snapshots
 
 - `MedicationLog.PlanDoseId`, if present, refers to a nested `PlanDose` for the same profile and medication. The scheduled quantity, unit, and time are recorded separately from the actual dose and time. Do not turn unknown doses into zero or infer an actual dose from the schedule.
 - A patch or implant removal refers through `StartEventId` to a matching application or insertion for the same profile and medication. A completed administration, patch application, or implant insertion may carry an `InventoryLotId` that resolves to a lot for that profile and medication. A removal has no lot link of its own. A lot link does not imply a stock movement; preserve the lot's ordered `Entries` separately.
@@ -152,7 +166,7 @@ JSON:
   "Profiles": [], "Medications": [], "MedicationLogs": [], "MedicationPlans": [],
   "InventoryLots": [], "LabMarkers": [], "LabReports": [], "BodyMeasurementRecords": [],
   "GeneralMeasurementRecords": [], "JournalRecords": [], "MedicalEvents": [],
-  "SymptomDefinitions": [], "SymptomRecords": [], "Attachments": [], "PersonalPkModels": []
+  "SymptomDefinitions": [], "SymptomRecords": [], "Attachments": [], "EstimationPreferences": [], "PersonalPkModels": []
 }
 ```
 
@@ -174,6 +188,7 @@ MedicalEvents: []
 SymptomDefinitions: []
 SymptomRecords: []
 Attachments: []
+EstimationPreferences: []
 PersonalPkModels: []
 ```
 
