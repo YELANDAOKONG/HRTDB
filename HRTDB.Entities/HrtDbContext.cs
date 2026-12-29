@@ -266,12 +266,10 @@ public sealed class HrtDbContext : DbContext
                     profile.Weight.HasValue != profile.WeightUnit.HasValue:
                     throw new ArgumentException("Profile measurements require positive values and matching units.", nameof(profile));
                 case BodyMeasurementRecord body:
-                    decimal?[] sizes = [body.Bust, body.Underbust, body.Waist, body.Hips];
-                    if (sizes.Any(v => v.HasValue) != body.CircumferenceUnit.HasValue ||
-                        sizes.Any(v => v <= 0) || body.Height <= 0 || body.Weight <= 0 ||
-                        body.Height.HasValue != body.HeightUnit.HasValue || body.Weight.HasValue != body.WeightUnit.HasValue ||
-                        !(body.Height.HasValue || body.Weight.HasValue || body.CircumferenceUnit.HasValue))
-                        throw new ArgumentException("Measurements need positive values and matching units.");
+                    if (!body.HasValidMeasurements())
+                    {
+                        throw new ArgumentException("Measurements require positive values and matching units.");
+                    }
                     break;
                 case JournalRecord journal when journal.MoodScore is < 0 or > 1:
                     throw new ArgumentException("Mood must be between zero and one.");

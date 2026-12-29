@@ -51,7 +51,12 @@ public sealed class DomainPersistenceTests
         Assert.Empty(await db.Medications.ToListAsync());
         var profile = new Profile { DisplayName = "Sample profile", DateOfBirth = new DateOnly(1990, 1, 1) };
         var product = BuiltInMedicationCatalog.Find("estrofem-2-mg")!.CreateMedication(profile.Id);
-        var body = new BodyMeasurementRecord { ProfileId = profile.Id, Date = date, Height = 170, HeightUnit = LengthUnit.Centimeter };
+        var body = new BodyMeasurementRecord
+        {
+            ProfileId = profile.Id, Date = date, Height = 170, HeightUnit = LengthUnit.Centimeter,
+            Bust = 90, BustUnit = LengthUnit.Centimeter, Underbust = 30, UnderbustUnit = LengthUnit.Inch,
+            Waist = 68, WaistUnit = LengthUnit.Centimeter, Hips = 37, HipsUnit = LengthUnit.Inch,
+        };
         var general = new GeneralMeasurementRecord
         {
             ProfileId = profile.Id, Date = date, Type = GeneralMeasurementType.HeartRate, Value = 70, Unit = GeneralMeasurementUnit.BeatsPerMinute,
@@ -94,7 +99,12 @@ public sealed class DomainPersistenceTests
         Assert.Equal(product.BrandName, storedProduct.BrandName);
         Assert.Equal(2m, Assert.Single(storedProduct.CompoundInfo!.Ingredients).Strength);
         Assert.Equal(profile.DisplayName, (await db.Profiles.SingleAsync()).DisplayName);
-        Assert.Equal(body.Height, (await db.BodyMeasurementRecords.SingleAsync()).Height);
+        var storedBody = await db.BodyMeasurementRecords.SingleAsync();
+        Assert.Equal(body.Height, storedBody.Height);
+        Assert.Equal((body.Bust, body.BustUnit), (storedBody.Bust, storedBody.BustUnit));
+        Assert.Equal((body.Underbust, body.UnderbustUnit), (storedBody.Underbust, storedBody.UnderbustUnit));
+        Assert.Equal((body.Waist, body.WaistUnit), (storedBody.Waist, storedBody.WaistUnit));
+        Assert.Equal((body.Hips, body.HipsUnit), (storedBody.Hips, storedBody.HipsUnit));
         Assert.Equal(general.Unit, (await db.GeneralMeasurementRecords.SingleAsync()).Unit);
         Assert.Equal(journal.MoodScore, (await db.JournalRecords.SingleAsync()).MoodScore);
         Assert.Equal(marker.Id, (await db.LabMarkers.SingleAsync(row => row.Code == marker.Code)).Id);

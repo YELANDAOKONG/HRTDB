@@ -76,7 +76,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `LabMarker` | `ProfileId: Uuid?`, `Code: String`, `DisplayName: String`, `DefaultUnit: LabUnit?`, `CustomUnit: String?`, `Category: LabMarkerCategory`, `IsBuiltIn: Boolean` |
 | `LabReport` | `ProfileId: Uuid`, `CollectionDate: Date`, `CollectionTime: Time?`, `ReportDate: Date?`, `ReportTime: Time?`, `Specimen: String?`, `SourceApp: String?`, `ExternalId: String?`, `Laboratory: String?`, `Notes: String?`, `Items: LabItem[]` |
 | `LabItem` | `ReportId: Uuid`, `MarkerId: Uuid`, `Value: Decimal?`, `Unit: LabUnit?`, `ReportedValue: String?`, `ReportedUnit: String?`, `ReferenceRangeText: String?`, `AssayMethod: String?`, `DetectionLimit: Decimal?`, `QuantificationLimit: Decimal?`, `CalibrationReview: CalibrationReview`, `ReviewedAt: DateTimeOffset?`, `ReviewNotes: String?`, `RefRangeLow: Decimal?`, `RefRangeHigh: Decimal?`, `IsAbnormal: Boolean?`, `Notes: String?` |
-| `BodyMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `Underbust: Decimal?`, `Waist: Decimal?`, `Hips: Decimal?`, `CircumferenceUnit: LengthUnit?`, `Notes: String?` |
+| `BodyMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `BustUnit: LengthUnit?`, `Underbust: Decimal?`, `UnderbustUnit: LengthUnit?`, `Waist: Decimal?`, `WaistUnit: LengthUnit?`, `Hips: Decimal?`, `HipsUnit: LengthUnit?`, `Notes: String?` |
 | `GeneralMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Type: GeneralMeasurementType`, `Value: Decimal`, `Unit: GeneralMeasurementUnit`, `Notes: String?` |
 | `JournalRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Title: String?`, `MoodScore: Double?`, `Content: String?` |
 | `MedicalEvent` | `ProfileId: Uuid`, `Type: MedicalEventType`, `Title: String`, `Date: Date`, `EndDate: Date?`, `Facility: String?`, `Notes: String?` |
@@ -99,6 +99,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 ### Relationships and preservation
 
 - Profile height and weight are independent of dated body measurement records. Each profile value must be positive and supplied together with its corresponding unit, or both must be absent. Adding, editing or removing a measurement does not implicitly change a profile value.
+- A `BodyMeasurementRecord` requires at least one measurement. Each value (height, weight, bust, underbust, waist or hips) must be positive and paired with its own unit. Omit both fields for an unrecorded measurement. Length units may differ within a record.
 
 - Each tracked record appears once, with IDs unique within its record type across the snapshot. A `StockEntry.Id` is unique within its lot. References resolve by ID and target type inside the same snapshot, including references to archived records; their declaration order is irrelevant.
 - A present `ProfileId` must be non-zero and refer to a `Profile`. References between profile-owned records must stay within that profile. Built-in lab markers (`IsBuiltIn: true`) have no `ProfileId` and are shared; custom markers require a `ProfileId` and may be referenced only within that profile.

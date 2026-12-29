@@ -163,6 +163,10 @@ internal static class DataSnapshotValidator
         foreach (var record in snapshot.BodyMeasurementRecords)
         {
             RequireProfile(profiles, record.ProfileId, nameof(BodyMeasurementRecord));
+            if (!record.HasValidMeasurements())
+            {
+                throw new InvalidDataException("Measurements require positive values and matching units.");
+            }
         }
 
         foreach (var record in snapshot.GeneralMeasurementRecords)

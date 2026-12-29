@@ -53,12 +53,28 @@ public class BodyMeasurementRecord : TrackedRecord
     /// </summary>
     public MassUnit? WeightUnit { get; set; }
 
-    /// <summary>All circumferences in this reading use the same unit.</summary>
     public decimal? Bust { get; set; }
+    public LengthUnit? BustUnit { get; set; }
+
     public decimal? Underbust { get; set; }
+    public LengthUnit? UnderbustUnit { get; set; }
+
     public decimal? Waist { get; set; }
+    public LengthUnit? WaistUnit { get; set; }
+
     public decimal? Hips { get; set; }
-    public LengthUnit? CircumferenceUnit { get; set; }
+    public LengthUnit? HipsUnit { get; set; }
 
     public string? Notes { get; set; }
+
+    public bool HasValidMeasurements()
+    {
+        return (Height ?? Weight ?? Bust ?? Underbust ?? Waist ?? Hips) is not null &&
+            Matches(Height, HeightUnit) && Matches(Weight, WeightUnit) &&
+            Matches(Bust, BustUnit) && Matches(Underbust, UnderbustUnit) &&
+            Matches(Waist, WaistUnit) && Matches(Hips, HipsUnit);
+
+        static bool Matches<T>(decimal? value, T? unit) where T : struct, Enum =>
+            value is null ? unit is null : value > 0 && unit.HasValue && Enum.IsDefined(unit.Value);
+    }
 }

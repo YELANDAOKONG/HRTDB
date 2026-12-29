@@ -14,6 +14,35 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    public void BodyMeasurements_RequireIndependentUnits(DataFormat format)
+    {
+        var profile = new Profile();
+        var record = new BodyMeasurementRecord
+        {
+            ProfileId = profile.Id, Date = new DateOnly(2026, 1, 1),
+            Bust = 90, BustUnit = LengthUnit.Centimeter, Underbust = 30, UnderbustUnit = LengthUnit.Inch,
+            Waist = 68, WaistUnit = LengthUnit.Centimeter, Hips = 37, HipsUnit = LengthUnit.Inch,
+        };
+        var snapshot = new DataSnapshot { Profiles = [profile], BodyMeasurementRecords = [record] };
+        var result = HrtDbData.Import(HrtDbData.Export(snapshot, format), format);
+        var stored = Assert.Single(result.BodyMeasurementRecords);
+        Assert.Equal((record.BustUnit, record.UnderbustUnit, record.WaistUnit, record.HipsUnit),
+            (stored.BustUnit, stored.UnderbustUnit, stored.WaistUnit, stored.HipsUnit));
+
+        record.BustUnit = null;
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+        record.Bust = null;
+        record.Underbust = null;
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+        record.UnderbustUnit = null;
+        record.Waist = 0;
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, format));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
     public void ExportImport_EmptySnapshot_RoundTrips(DataFormat format)
     {
         var snapshot = new DataSnapshot();

@@ -1,7 +1,7 @@
 namespace HRTDB.Domain.Enums;
 
 /// <summary>
-/// Unit of length used for body height measurements.
+/// Unit of length used for height and body circumferences.
 /// </summary>
 public enum LengthUnit
 {

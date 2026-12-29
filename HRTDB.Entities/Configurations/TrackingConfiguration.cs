@@ -100,7 +100,10 @@ internal static class TrackingConfiguration
 
         var body = builder.Entity<BodyMeasurementRecord>();
         body.HasProfile();
-        body.Property(r => r.CircumferenceUnit).HasConversion<string>();
+        body.Property(r => r.BustUnit).HasConversion<string>().HasMaxLength(64);
+        body.Property(r => r.UnderbustUnit).HasConversion<string>().HasMaxLength(64);
+        body.Property(r => r.WaistUnit).HasConversion<string>().HasMaxLength(64);
+        body.Property(r => r.HipsUnit).HasConversion<string>().HasMaxLength(64);
         builder.Entity<GeneralMeasurementRecord>().HasProfile();
         var labItems = builder.Entity<LabItem>();
         labItems.HasScopedMarker();
