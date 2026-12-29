@@ -89,7 +89,7 @@ public static class ParameterCatalog
 
     internal static ParameterSet? Find(string id) => _sets.FirstOrDefault(set => set.Info.Id == id);
 
-    internal static bool IsDepot(RouteOfAdministration route) => route is IntramuscularInjection or SubcutaneousInjection;
+    internal static bool IsDepot(RouteOfAdministration route) => route.IsSpecifiedInjection();
 
     internal static string? CanonicalCompoundCode(string? code) =>
         code is null ? null : PkRouteAdjustment.NormalizeCode(code);

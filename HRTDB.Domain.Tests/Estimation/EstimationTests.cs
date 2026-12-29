@@ -17,6 +17,21 @@ public sealed class EstimationTests
     private readonly Guid _profileId = Guid.NewGuid();
     private readonly Guid _markerId = Guid.NewGuid();
 
+    [Fact]
+    public void Injection_RequiresAnExactRouteEvenWhenBothRoutesAreSupported()
+    {
+        var request = Request(EstimationTarget.Testosterone);
+        var unknown = HormoneEstimator.Run(request, [Direct(UnspecifiedInjection, "TC", 100)]);
+        var im = HormoneEstimator.Run(request, [Direct(IntramuscularInjection, "TC", 100)]);
+        var sc = HormoneEstimator.Run(request, [Direct(SubcutaneousInjection, "TC", 100)]);
+
+        Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, Assert.Single(unknown.DoseDiagnostics).Issue);
+        Assert.Empty(im.DoseDiagnostics);
+        Assert.Empty(sc.DoseDiagnostics);
+        var at = Start.AddHours(24);
+        Assert.NotEqual(im.At(at).Exogenous, sc.At(at).Exogenous);
+    }
+
     [Theory]
     [InlineData(2, 3.6940092543282184)]
     [InlineData(24, 213.84458154377074)]
