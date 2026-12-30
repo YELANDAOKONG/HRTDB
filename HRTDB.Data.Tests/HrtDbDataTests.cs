@@ -14,6 +14,43 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    public void ExportImport_Milestones_PreserveCalendarDatesAndMetadata(DataFormat format)
+    {
+        var profile = new Profile();
+        var milestone = new Milestone
+        {
+            ProfileId = profile.Id, Name = "  Name change  ", Date = new DateOnly(2030, 2, 3),
+            Notes = "Personal notes", ArchivedAt = new DateTimeOffset(2030, 2, 4, 0, 0, 0, TimeSpan.Zero),
+        };
+        var snapshot = new DataSnapshot { Profiles = [profile], Milestones = [milestone] };
+
+        var stored = Assert.Single(HrtDbData.Import(HrtDbData.Export(snapshot, format), format).Milestones);
+
+        Assert.Equal((milestone.Id, milestone.ProfileId, milestone.Name, milestone.Date, milestone.Notes, milestone.ArchivedAt),
+            (stored.Id, stored.ProfileId, stored.Name, stored.Date, stored.Notes, stored.ArchivedAt));
+    }
+
+    [Theory]
+    [InlineData(false, "Sample milestone", false)]
+    [InlineData(true, " \t", false)]
+    [InlineData(true, "Sample milestone", true)]
+    public void Export_InvalidMilestone_IsRejected(bool hasProfile, string name, bool duplicate)
+    {
+        var profile = new Profile();
+        var milestone = new Milestone { ProfileId = profile.Id, Name = name, Date = new DateOnly(2030, 2, 3) };
+        var snapshot = new DataSnapshot
+        {
+            Profiles = hasProfile ? [profile] : [],
+            Milestones = duplicate ? [milestone, milestone] : [milestone],
+        };
+
+        Assert.Throws<InvalidDataException>(() => HrtDbData.Export(snapshot, DataFormat.Json));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
     public void StructuredDoseAndModelData_RoundTrips(DataFormat format)
     {
         var profile = new Profile();
@@ -332,7 +369,9 @@ public sealed class HrtDbDataTests
     [Fact]
     public void Import_UnknownMember_IsRejected()
     {
-        var data = "{\"GeneralVersion\":{\"Major\":0,\"Minor\":0,\"Patch\":0,\"Revision\":0},\"Profiles\":[],\"Medications\":[],\"MedicationLogs\":[],\"MedicationPlans\":[],\"InventoryLots\":[],\"LabMarkers\":[],\"LabReports\":[],\"BodyMeasurementRecords\":[],\"GeneralMeasurementRecords\":[],\"JournalRecords\":[],\"MedicalEvents\":[],\"SymptomDefinitions\":[],\"SymptomRecords\":[],\"Attachments\":[],\"EstimationPreferences\":[],\"PersonalPkModels\":[],\"Unknown\":true}"u8.ToArray();
+        var snapshot = System.Text.Json.Nodes.JsonNode.Parse(HrtDbData.Export(new DataSnapshot(), DataFormat.Json))!.AsObject();
+        snapshot["Unknown"] = true;
+        var data = System.Text.Encoding.UTF8.GetBytes(snapshot.ToJsonString());
 
         Assert.Throws<InvalidDataException>(() => HrtDbData.Import(data, DataFormat.Json));
     }

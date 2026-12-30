@@ -51,6 +51,7 @@ Medication log, measurement, journal, and lab collection and report date/time pa
 | `BodyMeasurementRecords` | `BodyMeasurementRecord[]` |
 | `GeneralMeasurementRecords` | `GeneralMeasurementRecord[]` |
 | `JournalRecords` | `JournalRecord[]` |
+| `Milestones` | `Milestone[]` |
 | `MedicalEvents` | `MedicalEvent[]` |
 | `SymptomDefinitions` | `SymptomDefinition[]` |
 | `SymptomRecords` | `SymptomRecord[]` |
@@ -83,6 +84,7 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 | `BodyMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Height: Decimal?`, `HeightUnit: LengthUnit?`, `Weight: Decimal?`, `WeightUnit: MassUnit?`, `Bust: Decimal?`, `BustUnit: LengthUnit?`, `Underbust: Decimal?`, `UnderbustUnit: LengthUnit?`, `Waist: Decimal?`, `WaistUnit: LengthUnit?`, `Hips: Decimal?`, `HipsUnit: LengthUnit?`, `Notes: String?` |
 | `GeneralMeasurementRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Type: GeneralMeasurementType`, `Value: Decimal`, `Unit: GeneralMeasurementUnit`, `Notes: String?` |
 | `JournalRecord` | `ProfileId: Uuid`, `Date: Date`, `Time: Time?`, `Title: String?`, `MoodScore: Double?`, `Content: String?` |
+| `Milestone` | `ProfileId: Uuid`, `Name: String` (not blank), `Date: Date` (past or future calendar date), `Notes: String?` |
 | `MedicalEvent` | `ProfileId: Uuid`, `Type: MedicalEventType`, `Title: String`, `Date: Date`, `EndDate: Date?`, `Facility: String?`, `Notes: String?` |
 | `SymptomDefinition` | `ProfileId: Uuid`, `Name: String`, `Description: String?` |
 | `SymptomRecord` | `ProfileId: Uuid`, `SymptomDefinitionId: Uuid`, `JournalRecordId: Uuid?`, `StartedAt: DateTimeOffset`, `EndedAt: DateTimeOffset?`, `Severity: Int32?`, `Notes: String?` |
@@ -246,7 +248,7 @@ JSON:
   "GeneralVersion": {"Major": 0, "Minor": 0, "Patch": 0, "Revision": 0, "Type": "Unknown", "Tag": null, "Hash": null, "Build": null, "Comment": null},
   "Profiles": [], "Medications": [], "MedicationLogs": [], "MedicationTemplates": [], "MedicationPlans": [],
   "InventoryLots": [], "LabMarkers": [], "LabReports": [], "BodyMeasurementRecords": [],
-  "GeneralMeasurementRecords": [], "JournalRecords": [], "MedicalEvents": [],
+  "GeneralMeasurementRecords": [], "JournalRecords": [], "Milestones": [], "MedicalEvents": [],
   "SymptomDefinitions": [], "SymptomRecords": [], "Attachments": [], "EstimationPreferences": [], "PersonalPkModels": []
 }
 ```
@@ -266,6 +268,7 @@ LabReports: []
 BodyMeasurementRecords: []
 GeneralMeasurementRecords: []
 JournalRecords: []
+Milestones: []
 MedicalEvents: []
 SymptomDefinitions: []
 SymptomRecords: []

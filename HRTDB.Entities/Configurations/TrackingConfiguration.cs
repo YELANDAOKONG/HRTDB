@@ -57,6 +57,9 @@ internal static class TrackingConfiguration
         medicalEvents.HasProfile();
         medicalEvents.Property(e => e.Type).HasConversion<string>();
         builder.Entity<JournalRecord>().HasProfile();
+        var milestones = builder.Entity<Milestone>();
+        milestones.HasProfile();
+        milestones.HasIndex(m => new { m.ProfileId, m.Date });
         var definitions = builder.Entity<SymptomDefinition>();
         definitions.HasProfile();
         definitions.HasIndex(d => new { d.ProfileId, d.Name }).IsUnique();

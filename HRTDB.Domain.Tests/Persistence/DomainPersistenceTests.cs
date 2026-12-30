@@ -62,6 +62,7 @@ public sealed class DomainPersistenceTests
             ProfileId = profile.Id, Date = date, Type = GeneralMeasurementType.HeartRate, Value = 70, Unit = GeneralMeasurementUnit.BeatsPerMinute,
         };
         var journal = new JournalRecord { ProfileId = profile.Id, Date = date, MoodScore = 0.5 };
+        var milestone = new Milestone { ProfileId = profile.Id, Name = "Sample milestone", Date = date.AddDays(30), Notes = "Sample notes" };
         var marker = new LabMarker { ProfileId = profile.Id, Code = "TEST", DisplayName = "Sample marker", DefaultUnit = LabUnit.PgPerMl };
         var item = new LabItem { MarkerId = marker.Id, Value = 40, Unit = LabUnit.PgPerMl, CalibrationReview = CalibrationReview.Reviewed };
         item.SourceLine = "Example original result";
@@ -103,6 +104,7 @@ public sealed class DomainPersistenceTests
             CalibrationMethodId = "None", ProfileId = profile.Id, PersonalPkModelId = model.Id,
         });
         db.AddRange(product, profile, body, general, journal, marker, report, plan, lot, medical, symptom, symptomRecord, file, model);
+        db.Milestones.Add(milestone);
         db.MedicationLogs.Add(MedicationLogEntity.FromDomain(plannedLog));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -120,6 +122,9 @@ public sealed class DomainPersistenceTests
         Assert.Equal((body.Hips, body.HipsUnit), (storedBody.Hips, storedBody.HipsUnit));
         Assert.Equal(general.Unit, (await db.GeneralMeasurementRecords.SingleAsync()).Unit);
         Assert.Equal(journal.MoodScore, (await db.JournalRecords.SingleAsync()).MoodScore);
+        var storedMilestone = await db.Milestones.SingleAsync();
+        Assert.Equal((milestone.Id, milestone.ProfileId, milestone.Name, milestone.Date, milestone.Notes),
+            (storedMilestone.Id, storedMilestone.ProfileId, storedMilestone.Name, storedMilestone.Date, storedMilestone.Notes));
         Assert.Equal(marker.Id, (await db.LabMarkers.SingleAsync(row => row.Code == marker.Code)).Id);
         Assert.True(await db.LabMarkers.AnyAsync(row => row.IsBuiltIn && row.Code == "E2"));
         var storedReport = await db.LabReports.Include(row => row.Items).SingleAsync();

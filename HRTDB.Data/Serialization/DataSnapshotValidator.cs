@@ -228,6 +228,15 @@ internal static class DataSnapshotValidator
             RequireProfile(profiles, record.ProfileId, nameof(JournalRecord));
         }
 
+        foreach (var milestone in Index(snapshot.Milestones, nameof(snapshot.Milestones)).Values)
+        {
+            RequireProfile(profiles, milestone.ProfileId, nameof(Milestone));
+            if (string.IsNullOrWhiteSpace(milestone.Name))
+            {
+                Reject(nameof(snapshot.Milestones), "milestone name is required");
+            }
+        }
+
         foreach (var record in snapshot.MedicalEvents)
         {
             RequireProfile(profiles, record.ProfileId, nameof(MedicalEvent));

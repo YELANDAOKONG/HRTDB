@@ -31,6 +31,7 @@ public sealed class HrtDbContext : DbContext
     public DbSet<BodyMeasurementRecord> BodyMeasurementRecords => Set<BodyMeasurementRecord>();
     public DbSet<GeneralMeasurementRecord> GeneralMeasurementRecords => Set<GeneralMeasurementRecord>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
+    public DbSet<Milestone> Milestones => Set<Milestone>();
 
     public DbSet<MedicationTemplate> MedicationTemplates => Set<MedicationTemplate>();
     public DbSet<MedicationPlan> MedicationPlans => Set<MedicationPlan>();
@@ -326,6 +327,8 @@ public sealed class HrtDbContext : DbContext
                     break;
                 case JournalRecord journal when journal.MoodScore is < 0 or > 1:
                     throw new ArgumentException("Mood must be between zero and one.");
+                case Milestone milestone when string.IsNullOrWhiteSpace(milestone.Name):
+                    throw new ArgumentException("Milestone name is required.", nameof(milestone));
                 case LabMarker marker:
                     Require(marker.Code, marker.DisplayName);
                     if (marker.DefaultUnit.HasValue == !string.IsNullOrWhiteSpace(marker.CustomUnit))

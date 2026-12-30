@@ -16,6 +16,7 @@ public sealed class DataSnapshot
     public List<BodyMeasurementRecord> BodyMeasurementRecords { get; init; } = [];
     public List<GeneralMeasurementRecord> GeneralMeasurementRecords { get; init; } = [];
     public List<JournalRecord> JournalRecords { get; init; } = [];
+    public List<Milestone> Milestones { get; init; } = [];
     public List<MedicalEvent> MedicalEvents { get; init; } = [];
     public List<SymptomDefinition> SymptomDefinitions { get; init; } = [];
     public List<SymptomRecord> SymptomRecords { get; init; } = [];
