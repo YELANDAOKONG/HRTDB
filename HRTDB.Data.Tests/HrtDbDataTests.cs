@@ -14,6 +14,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_Milestones_PreserveCalendarDatesAndMetadata(DataFormat format)
     {
         var profile = new Profile();
@@ -51,6 +52,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void StructuredDoseAndModelData_RoundTrips(DataFormat format)
     {
         var profile = new Profile();
@@ -119,6 +121,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExternalEstimates_PreserveTypedSettingsAndCheckReferences(DataFormat format)
     {
         var profile = new Profile();
@@ -158,6 +161,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void BodyMeasurements_RequireIndependentUnits(DataFormat format)
     {
         var profile = new Profile();
@@ -187,6 +191,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_EmptySnapshot_RoundTrips(DataFormat format)
     {
         var snapshot = new DataSnapshot();
@@ -204,6 +209,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_ProfileWithUtcMetadata_RoundTrips(DataFormat format)
     {
         var profileId = Guid.NewGuid();
@@ -243,6 +249,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_GeneralVersion_PreservesMetadataAndComparesComponentsOnly(DataFormat format)
     {
         var snapshot = new DataSnapshot
@@ -278,6 +285,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_DirectAdministrationAndAttachment_PreservesNestedValues(DataFormat format)
     {
         var profileId = Guid.NewGuid();
@@ -335,6 +343,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_PasswordEncryptedSnapshot_RoundTrips(DataFormat format)
     {
         var credentials = DataEncryptionCredentials.FromPassword("test password");
@@ -354,6 +363,7 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExportImport_ExternalKeyEncryptedSnapshot_RoundTrips(DataFormat format)
     {
         var key = RandomNumberGenerator.GetBytes(32);

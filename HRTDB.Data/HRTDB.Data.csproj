@@ -7,6 +7,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="MessagePack" Version="4.1.2" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\HRTDB.Domain\HRTDB.Domain.csproj" />
         <ProjectReference Include="..\HRTDB.Cryptography\HRTDB.Cryptography.csproj" />
     </ItemGroup>

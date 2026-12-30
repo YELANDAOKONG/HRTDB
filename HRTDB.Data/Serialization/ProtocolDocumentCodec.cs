@@ -15,14 +15,16 @@ namespace HRTDB.Data.Serialization;
 internal static class ProtocolDocumentCodec
 {
     private static readonly JsonSerializerSettings JsonSettings = CreateJsonSettings();
+    private static readonly JsonSerializerSettings MessagePackSettings = CreateJsonSettings(new ProtocolDecimalStringConverter());
 
-    public static JToken Read(ReadOnlySpan<byte> data, DataFormat format)
+    public static JToken Read(ReadOnlyMemory<byte> data, DataFormat format)
     {
         return format switch
         {
-            DataFormat.Json => ReadJson(data),
-            DataFormat.Yaml => ReadYaml(data),
-            DataFormat.Bson => ReadBson(data),
+            DataFormat.Json => ReadJson(data.Span),
+            DataFormat.Yaml => ReadYaml(data.Span),
+            DataFormat.Bson => ReadBson(data.Span),
+            DataFormat.MessagePack => MessagePackDocumentCodec.Read(data),
             _ => throw new ArgumentOutOfRangeException(nameof(format)),
         };
     }
@@ -36,13 +38,14 @@ internal static class ProtocolDocumentCodec
             DataFormat.Json => Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(value, JsonSettings)),
             DataFormat.Yaml => Encoding.UTF8.GetBytes(WriteYaml(JToken.FromObject(value, JsonSerializer.Create(JsonSettings)))),
             DataFormat.Bson => HrtDbSerializationSettings.SerializeBson(value, new GeneralVersionProtocolConverter()),
+            DataFormat.MessagePack => MessagePackDocumentCodec.Write(JObject.FromObject(value, JsonSerializer.Create(MessagePackSettings))),
             _ => throw new ArgumentOutOfRangeException(nameof(format)),
         };
     }
 
-    public static T Deserialize<T>(JToken token)
+    public static T Deserialize<T>(JToken token, DataFormat format)
     {
-        var serializer = JsonSerializer.Create(JsonSettings);
+        var serializer = JsonSerializer.Create(format == DataFormat.MessagePack ? MessagePackSettings : JsonSettings);
         return token.ToObject<T>(serializer)
             ?? throw new InvalidDataException("The document root cannot be null.");
     }
@@ -339,7 +342,7 @@ internal static class ProtocolDocumentCodec
         return System.Text.RegularExpressions.Regex.IsMatch(value, pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 
-    private static JsonSerializerSettings CreateJsonSettings()
+    private static JsonSerializerSettings CreateJsonSettings(JsonConverter? decimalConverter = null)
     {
         var settings = new JsonSerializerSettings
         {
@@ -356,6 +359,11 @@ internal static class ProtocolDocumentCodec
 
         settings.Converters.Insert(0, new GeneralVersionProtocolConverter());
         settings.Converters.Insert(0, new ProtocolDateTimeOffsetJsonConverter());
+        if (decimalConverter is not null)
+        {
+            settings.Converters.Insert(0, decimalConverter);
+        }
+
         return settings;
     }
 }

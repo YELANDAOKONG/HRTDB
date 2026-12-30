@@ -5,4 +5,5 @@ public enum DataFormat
     Json,
     Yaml,
     Bson,
+    MessagePack,
 }
