@@ -113,7 +113,7 @@ For IM estradiol cypionate, the five source sets use only oil-depot kinetics. Th
 
 The Transmtf and Kira layered gel implementations use the `gelCoApplicationFactor` values from their respective `pk.ts` modules. The factors multiply modeled exposure after resolving gel kinetics. A custom product has a neutral factor and produces a diagnostic. These are implementation comparisons, without independent clinical validation.
 
-### Parameter applicability### Parameter applicability and evidence
+### Parameter applicability and evidence
 
 | Formulation | Source and limits |
 | --- | --- |
