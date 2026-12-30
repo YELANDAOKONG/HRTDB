@@ -21,6 +21,7 @@
 | `HRTDB.Estimation` | E2 and total testosterone estimation and calibration, derived free testosterone, oral CPA and BICA concentrations, independent of persistence. |
 | `HRTDB.Entities` | Entity Framework Core mappings, SQLite integration, and `HrtDbContext`. |
 | `HRTDB.Cryptography` | Hybrid cryptography and encryption primitives built on Bouncy Castle. |
+| `HRTDB.Cryptography.Web` | Browser WASM exports for key derivation, layered and storage encryption, hybrid signatures and key exchange. |
 | `HRTDB.Cryptography.Tests` | Unit tests for cryptographic algorithms, encodings, and key generation. |
 
 ## Getting Started
@@ -37,6 +38,26 @@ From the repository root:
 dotnet build HRTDB.sln
 dotnet test HRTDB.sln
 ```
+
+### Browser WASM
+
+Publish with the .NET 10 SDK and run the smoke test with Node.js 24.
+
+```sh
+dotnet publish HRTDB.Cryptography.Web -c Release
+node HRTDB.Cryptography.Web/tests/smoke.mjs
+```
+
+Serve the complete `HRTDB.Cryptography.Web/bin/Release/net10.0/publish/wwwroot` directory. The module uses the prebuilt WASM interpreter with AOT disabled. Import it in a module worker because the calls are synchronous.
+
+```js
+import { Cryptography } from './main.mjs'
+
+const key = Cryptography.GenerateLayeredKey()
+const ciphertext = Cryptography.Encrypt(key, plaintext, associatedData)
+```
+
+Pass bytes as `Uint8Array` and use an empty array for an unused domain or associated data. Key pair generators return runtime handles. Call `ExportPublicKey(pair)` for public bytes and `pair.dispose()` when finished. `Encapsulate(publicKey, domain)` returns `[encapsulation, sharedKey]`. Only send the encapsulation to the recipient.
 
 ### Integration
 
