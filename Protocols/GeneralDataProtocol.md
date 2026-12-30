@@ -4,6 +4,8 @@
 
 This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, BSON, and MessagePack represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
+For now, HRTDB does not implement its own binary encoding.
+
 A JSON or YAML file contains exactly one root mapping encoded as UTF-8 without a byte order mark. A BSON file contains exactly one BSON document, with no leading or trailing bytes. The root BSON document uses the snapshot or encrypted-envelope shape defined below. For file names, `.json`, `.yaml`, and `.yml` identify JSON or YAML, and `.bson` identifies BSON. BSON strings use UTF-8 as defined by BSON. Reject duplicate BSON field names.
 
 ## Document format
