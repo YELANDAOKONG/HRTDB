@@ -1267,6 +1267,167 @@ public sealed class EstimationTests
         Assert.True(result.At(Start.AddDays(1)).Exogenous > 0);
     }
 
+    [Theory]
+    [InlineData("Kira", EstimationTarget.Estradiol, "E2", .3, 3, .41, .25, 140, 1e6, LabUnit.PgPerMl)]
+    [InlineData("Kira", EstimationTarget.Testosterone, "T", 5.5, 2, .5, .08, 70, 1e5, LabUnit.NgPerDl)]
+    [InlineData("HRTDB", EstimationTarget.Estradiol, "E2", .3, 3, .41, .25, 140, 1e6, LabUnit.PgPerMl)]
+    [InlineData("HRTDB", EstimationTarget.Testosterone, "T", 5.5, 2, .5, .08, 70, 1e5, LabUnit.NgPerDl)]
+    public void Intranasal_MatchesKiraFirstOrderCurve(string set, EstimationTarget target, string code,
+        double mass, double absorption, double elimination, double exposure, double volume, double scale, LabUnit unit)
+    {
+        var dose = Direct(Intranasal, code, (decimal)mass);
+        var result = HormoneEstimator.Run(Request(target) with { ParameterSetId = set }, [dose]);
+
+        Assert.Empty(result.DoseDiagnostics);
+        Assert.Equal(unit, result.Unit);
+        Assert.Equal(0, result.At(Start).Exogenous);
+        foreach (var hour in new[] { .25, 1, 4, 12 })
+        {
+            var expected = mass * exposure * Bateman(hour, absorption, elimination) * scale / volume;
+            Assert.Equal(expected, result.At(Start.AddHours(hour)).Exogenous, 8);
+        }
+    }
+
+    [Theory]
+    [InlineData("Kira", EstimationTarget.Estradiol, "E2", .41, 140, 1e6)]
+    [InlineData("Kira", EstimationTarget.Testosterone, "T", .5, 70, 1e5)]
+    [InlineData("HRTDB", EstimationTarget.Estradiol, "E2", .41, 140, 1e6)]
+    [InlineData("HRTDB", EstimationTarget.Testosterone, "T", .5, 70, 1e5)]
+    public void Implant_MatchesKiraReleaseAndDecay(string set, EstimationTarget target, string code,
+        double elimination, double volume, double scale)
+    {
+        const double mass = 50;
+        var releaseHours = code == "E2" ? 180 * 24 : 24 / .0065;
+        var dose = InsertImplant(code, (decimal)mass);
+        var result = HormoneEstimator.Run(Request(target) with { ParameterSetId = set, Baseline = 0 }, [dose]);
+
+        var applied = Assert.Single(result.AppliedParameters);
+        Assert.Equal(mass, applied.ActiveMassMg);
+        Assert.Equal(releaseHours, applied.Route.DefaultImplantReleaseHours);
+        Assert.Equal(releaseHours, applied.ImplantReleaseHours);
+        Assert.Equal(mass / releaseHours, applied.ImplantInputMgPerHour);
+        Assert.Null(applied.PatchInputMgPerHour);
+        Assert.Null(applied.PatchWearHours);
+        Assert.Empty(result.DoseDiagnostics);
+        Assert.Equal(0, result.At(Start).Exogenous);
+        foreach (var hour in new[] { 2, releaseHours - 1, releaseHours + 2 })
+        {
+            var deliveredHours = Math.Min(hour, releaseHours);
+            var expected = mass / releaseHours * (1 - Math.Exp(-elimination * deliveredHours)) / elimination
+                * Math.Exp(-elimination * (hour - deliveredHours)) * scale / volume;
+            var estimate = result.At(Start.AddHours(hour));
+            Assert.False(estimate.HasIncompleteHistory);
+            Assert.Equal(expected, estimate.Exogenous, 8);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(12, 12)]
+    [InlineData(36, 24)]
+    public void Implant_LinkedRemovalCapsDeliveryWithoutChangingItsRate(int removalHours, int deliveryHours)
+    {
+        var request = Request() with { ParameterSetId = "Kira" };
+        var dose = InsertImplant("E2", 50);
+        dose.EstimationInputs.Add(new(request.Model.ToString(), "ImplantReleaseHours", 24, "h"));
+        var other = InsertImplant("E2", 25);
+        var removal = RemoveImplant(dose, Start.AddHours(removalHours));
+        var otherOnly = HormoneEstimator.Run(request, [other]);
+        var result = HormoneEstimator.Run(request, [removal, other, dose]);
+
+        Assert.Empty(result.DoseDiagnostics);
+        var applied = Assert.Single(result.AppliedParameters, entry => entry.LogId == dose.Id);
+        Assert.Equal(deliveryHours, applied.ImplantReleaseHours);
+        Assert.Equal(50d / 24, applied.ImplantInputMgPerHour);
+        var at = Start.AddHours(26);
+        const double elimination = .41;
+        var expected = 50d / 24 * (1 - Math.Exp(-elimination * deliveryHours)) / elimination
+            * Math.Exp(-elimination * (26 - deliveryHours)) * 1e6 / 140;
+        Assert.Equal(expected, result.At(at).Exogenous - otherOnly.At(at).Exogenous, 8);
+    }
+
+    [Fact]
+    public void Implant_RemovalAfterCutoffDoesNotChangeTheForecast()
+    {
+        var dose = InsertImplant("E2", 50);
+        var removal = RemoveImplant(dose, Start.AddHours(12));
+        var cutoff = Start.AddHours(6);
+        var request = Request() with { ParameterSetId = "Kira", AsOf = cutoff };
+        var at = Start.AddHours(24);
+        var expected = HormoneEstimator.Run(request, [dose]).At(at);
+
+        Assert.Equal(expected, HormoneEstimator.Run(request, [dose, removal]).At(at));
+        Assert.True(HormoneEstimator.Run(request with { AsOf = at }, [dose, removal]).At(at).Exogenous < expected.Exogenous);
+    }
+
+    [Fact]
+    public void Implant_ReportsMissingOrUnreliableInputsWithoutModelingThem()
+    {
+        var request = Request() with { ParameterSetId = "Kira", Baseline = 0 };
+        var dose = InsertImplant("E2", 50);
+        var dateOnly = RemoveImplant(dose, Start.AddDays(1));
+        dateOnly.Time = null;
+        var cases = new (MedicationLog[] Logs, DoseIssue Expected)[]
+        {
+            ([InsertImplant("E2", null)], DoseIssue.UnknownOrEstimatedMass),
+            ([dose, dateOnly], DoseIssue.MissingOrInvalidWearInterval),
+            ([dose, RemoveImplant(dose, Start.AddHours(6)), RemoveImplant(dose, Start.AddHours(12))],
+                DoseIssue.MissingOrInvalidWearInterval),
+        };
+        foreach (var (logs, expected) in cases)
+        {
+            var result = HormoneEstimator.Run(request, logs);
+            Assert.Equal(expected, Assert.Single(result.DoseDiagnostics).Issue);
+            Assert.Empty(result.AppliedParameters);
+            Assert.True(result.At(Start.AddDays(2)).HasIncompleteHistory);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "h")]
+    [InlineData(-1, "h")]
+    [InlineData(1, "mg")]
+    public void Implant_RejectsInvalidReleaseOverrideForTheSelectedAlgorithm(int value, string unit)
+    {
+        var request = Request() with { ParameterSetId = "Kira" };
+        var dose = InsertImplant("E2", 50);
+        dose.EstimationInputs.Add(new("external", "ImplantReleaseHours", 1, "h"));
+        Assert.Equal(180 * 24, Assert.Single(HormoneEstimator.Run(request, [dose]).AppliedParameters).ImplantReleaseHours);
+
+        dose.EstimationInputs.Add(new(request.Model.ToString(), "ImplantReleaseHours", value, unit));
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request, [dose]));
+    }
+
+    [Fact]
+    public void NasalAndImplant_DoNotFallbackInOtherParameterSets()
+    {
+        var nasal = Direct(Intranasal, "E2", .3m);
+        var implant = InsertImplant("E2", 50);
+        var result = HormoneEstimator.Run(Request() with { ParameterSetId = "Recorder" }, [nasal, implant]);
+
+        Assert.Empty(result.AppliedParameters);
+        Assert.Equal(2, result.DoseDiagnostics.Length);
+        Assert.All(result.DoseDiagnostics, diagnostic => Assert.Equal(DoseIssue.UnsupportedPreparationOrRoute, diagnostic.Issue));
+    }
+
+    private MedicationLog InsertImplant(string code, decimal? loadMg)
+    {
+        var dose = Log(Implant, Start);
+        dose.RecordAdministration(new()
+        {
+            Route = Implant, Device = new(code, code, loadMg), Unit = MedicationDoseUnit.Implant, Quantity = 1,
+        });
+        return dose;
+    }
+
+    private MedicationLog RemoveImplant(MedicationLog implant, DateTimeOffset at)
+    {
+        var removal = Log(Implant, at);
+        removal.EventType = MedicationEventType.ImplantRemoved;
+        removal.StartEventId = implant.Id;
+        return removal;
+    }
+
     private EstimationRequest Request(EstimationTarget hormone = EstimationTarget.Estradiol) =>
         new(_profileId, hormone, Start.AddDays(28), 70, EstimationModel.DualDepot, CalibrationMethod.None, _markerId);
 

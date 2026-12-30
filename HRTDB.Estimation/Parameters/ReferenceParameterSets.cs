@@ -21,10 +21,24 @@ internal static class ReferenceParameterSets
     internal const string FeatherlinePatch = "Featherline 4c92295: PkSimulationCore.kt";
     internal const double FeatherlineEstradiolPatchRate = .0035;
 
+    private const string KiraNasalAndImplantSource = "Kira 668cd75: logic.ts";
+
     internal static RouteParameters FeatherlineTestosteronePatch() =>
         Route("T", EstimationTarget.Testosterone, TransdermalPatch, .0096, .55, 1, source: FeatherlinePatch, litersPerKg: 1.3);
 
     internal static SublingualTiers KiraHoldTiers { get; } = new(.0075, .03, .06, .1125);
+
+    internal static ImmutableArray<RouteParameters> KiraNasalAndImplant { get; } =
+    [
+        Route("E2", EstimationTarget.Estradiol, Intranasal, absorption: 3, elimination: .41, exposure: .25,
+            source: KiraNasalAndImplantSource),
+        Route("T", EstimationTarget.Testosterone, Intranasal, absorption: 2, elimination: .5, exposure: .08,
+            source: KiraNasalAndImplantSource, litersPerKg: 1),
+        Route("E2", EstimationTarget.Estradiol, Implant, absorption: 0, elimination: .41, exposure: 1,
+            source: KiraNasalAndImplantSource) with { DefaultImplantReleaseHours = 180 * 24 },
+        Route("T", EstimationTarget.Testosterone, Implant, absorption: 0, elimination: .5, exposure: 1,
+            source: KiraNasalAndImplantSource, litersPerKg: 1) with { DefaultImplantReleaseHours = 24 / .0065 },
+    ];
 
     internal static ImmutableArray<ParameterSet> Create(ImmutableArray<RouteParameters> recorderEntries, SublingualTiers standardTiers) =>
     [
@@ -41,9 +55,10 @@ internal static class ReferenceParameterSets
                 SublingualRoute(Transmtf, "E2", .11, .32),
                 SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
             standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
-        new(new("Kira", "Kira HRT Tracker", "Kira d9967b0; patches a7d3fa1",
-                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, patches and named layered gels. E2 volume uses a 45 kg floor with a smooth transition to 48 kg. No T."),
+        new(new("Kira", "Kira HRT Tracker", "Kira d9967b0; patches a7d3fa1; nasal and implant Kira 668cd75",
+                "Oral CPA and BICA, E2 population PK, and E2 and T nasal and implant models. E2 includes oil depots, patches and named layered gels; volume blends from a 45 kg floor to recorded weight at 48 kg."),
             [.. VendorAntiandrogens(Kira),
+                .. KiraNasalAndImplant,
                 .. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
                 EstradiolRoute("Kira a7d3fa1: src/pk/vendor/pk.ts", "E2", TransdermalPatch, .0035, 1),

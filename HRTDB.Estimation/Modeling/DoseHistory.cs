@@ -56,9 +56,11 @@ internal sealed class DoseHistory
         var starts = entries.Where(log => log.EventType == PatchApplied && log.Status == MedicationStatus.Completed &&
             log.CreatedAt <= cutoff && !(log.ArchivedAt <= cutoff) && log.Date <= cutoffDate && !(At(log) > cutoff))
             .Select(log => log.Id).ToHashSet();
-        var removals = entries.Where(log => log.EventType == PatchRemoved && log.StartEventId.HasValue &&
+        var removals = entries.Where(log => log.EventType is PatchRemoved or ImplantRemoved && log.StartEventId.HasValue &&
             log.CreatedAt <= cutoff && log.Date <= cutoffDate && !(At(log) > cutoff) &&
-            (log.ArchivedAt is not { } archived || archived > cutoff)).ToLookup(log => log.StartEventId!.Value);
+            (log.ArchivedAt is not { } archived || archived > cutoff) &&
+            (log.Status == MedicationStatus.Completed || HasUnverifiableVersion(log, cutoff)))
+            .ToLookup(log => (log.StartEventId!.Value, log.EventType));
 
         foreach (var log in entries)
         {
@@ -128,9 +130,11 @@ internal sealed class DoseHistory
                 continue;
             }
 
+            var removalType = log.EventType == ImplantInserted ? ImplantRemoved : PatchRemoved;
+            var linkedRemovals = removals[(log.Id, removalType)];
             foreach (var ingredient in ingredients.Where(ingredient => MayContribute(ingredient, parentCode)))
             {
-                AddDose(request.Model, log, ingredient, at, removals[log.Id], cutoff);
+                AddDose(request.Model, log, ingredient, at, linkedRemovals, cutoff);
             }
         }
 
@@ -207,8 +211,13 @@ internal sealed class DoseHistory
             (entry.PatchReleaseMcgPerDay is not { } required ||
                 snapshot.PatchReleaseMcgPerDay == required &&
                 (log.Administration.Patch?.ReleaseMcgPerDay ?? required) == required));
-        if (parameters is null ||
-            log.EventType != (log.Route == RouteOfAdministration.TransdermalPatch ? PatchApplied : Administration))
+        var expectedEvent = log.Route switch
+        {
+            RouteOfAdministration.TransdermalPatch => PatchApplied,
+            RouteOfAdministration.Implant => ImplantInserted,
+            _ => Administration,
+        };
+        if (parameters is null || log.EventType != expectedEvent)
         {
             RecordGap(log, DoseIssue.UnsupportedPreparationOrRoute, code);
             return;
@@ -257,6 +266,12 @@ internal sealed class DoseHistory
         }
 
         var mass = (double)amount.Value;
+        if (parameters.DefaultImplantReleaseHours is { } releaseHours)
+        {
+            AddImplant(model, log, at, parameters, mass, releaseHours, removals, cutoff, adjustment);
+            return;
+        }
+
         if (log.Route == RouteOfAdministration.TransdermalGel)
         {
             AddGel(model, log, at, parameters, mass, adjustment);
@@ -400,10 +415,9 @@ internal sealed class DoseHistory
             return;
         }
 
-        var ends = removals.Where(end => end.Status == MedicationStatus.Completed || HasUnverifiableVersion(end, cutoff)).ToArray();
+        var ends = removals.ToArray();
         double? wear;
-        if (ends.Length == 1 && !HasUnverifiableVersion(ends[0], cutoff) && !ends[0].IsTimestampEstimated &&
-            ends[0].MedicationId == log.MedicationId && ends[0].Route == log.Route && At(ends[0]) is { } endAt && endAt > at)
+        if (ends.Length == 1 && DeviceRemovalAt(log, ends[0], cutoff) is { } endAt && endAt > at)
         {
             wear = (endAt - at).TotalHours;
         }
@@ -435,6 +449,41 @@ internal sealed class DoseHistory
         _doses.Add(new(log.Id, at, parameters, amount, wear ?? (cutoff - at).TotalHours,
             Adjustment: adjustment, OpenWear: wear is null));
     }
+
+    private void AddImplant(EstimationModel model, MedicationLog log, DateTimeOffset at, RouteParameters parameters,
+        double mass, double releaseHours, IEnumerable<MedicationLog> removals, DateTimeOffset cutoff, RouteAdjustment? adjustment)
+    {
+        var input = log.EstimationInputs.SingleOrDefault(i => i.AlgorithmId == model.ToString() && i.Name == "ImplantReleaseHours");
+        if (input is not null)
+        {
+            if (input.Unit is not (null or "h") || input.Value <= 0)
+            {
+                throw new ArgumentException("ImplantReleaseHours must be positive and measured in hours.", nameof(log));
+            }
+            releaseHours = (double)input.Value;
+        }
+
+        var deliveryHours = releaseHours;
+        var ends = removals.ToArray();
+        if (ends.Length > 0)
+        {
+            if (ends.Length != 1 || DeviceRemovalAt(log, ends[0], cutoff) is not { } endAt || endAt < at)
+            {
+                RecordGap(log, DoseIssue.MissingOrInvalidWearInterval, parameters.CompoundCode);
+                return;
+            }
+
+            // Removal discards the remaining load rather than increasing the original release rate.
+            deliveryHours = Math.Min(deliveryHours, (endAt - at).TotalHours);
+        }
+
+        _doses.Add(new(log.Id, at, parameters, mass, WearHours: deliveryHours, Adjustment: adjustment,
+            ImplantInputMgPerHour: mass / releaseHours));
+    }
+
+    private static DateTimeOffset? DeviceRemovalAt(MedicationLog start, MedicationLog end, DateTimeOffset cutoff) =>
+        !HasUnverifiableVersion(end, cutoff) && !end.IsTimestampEstimated &&
+            end.MedicationId == start.MedicationId && end.Route == start.Route ? At(end) : null;
 
     private void RecordGap(MedicationLog log, DoseIssue issue, string? code = null)
     {

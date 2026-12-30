@@ -71,6 +71,7 @@ public static class ParameterCatalog
             _ => entry,
         }),
         .. ReferenceParameterSets.OralAntiandrogens(),
+        .. ReferenceParameterSets.KiraNasalAndImplant,
         Injection("EU", EstimationTarget.Estradiol, 1, .00082, 0, 2, .41, .542, Transmtf),
         Injection("TC", EstimationTarget.Testosterone, .35, .008, .0009, .06, .03, .06775603562678995,
             Subcutaneous, SubcutaneousInjection),
@@ -89,8 +90,8 @@ public static class ParameterCatalog
 
     private static readonly ImmutableArray<ParameterSet> _sets =
     [
-        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def; Kira d9967b0; Featherline 4c92295",
-                "Mixed population priors with Kira hold tiers for sublingual E2; Featherline patch priors and a dedicated Androderm 4 mg/day entry."),
+        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def; Kira d9967b0; Featherline 4c92295; nasal and implant Kira 668cd75",
+                "Mixed population priors with Kira E2 hold tiers and E2/T nasal and implant models; Featherline patch priors and a dedicated Androderm 4 mg/day entry."),
             Entries, StandardTiers, LayeredGelRoute("Transmtf: pk.ts, CorePK and GEL_PRODUCTS"), LayeredGels),
         .. ReferenceParameterSets.Create(_recorderEntries, StandardTiers),
     ];

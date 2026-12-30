@@ -14,6 +14,9 @@ public sealed record RouteParameters(string CompoundCode, EstimationTarget Targe
     /// <summary>Absolute apparent volume in liters. When set, LitersPerKg is unused.</summary>
     public double? FixedVolumeLiters { get; init; }
 
+    /// <summary>Default time for an implant to release its full load at a constant rate.</summary>
+    public double? DefaultImplantReleaseHours { get; init; }
+
     /// <summary>Defaults to the shared elimination rate.</summary>
     public double? FastEliminationRate { get; init; }
 

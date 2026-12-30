@@ -64,10 +64,10 @@ Select a parameter set by ID alone. A set contains the full numerical priors for
 
 | ID | Priors and differences that affect comparisons |
 | --- | --- |
-| `HRTDB` | Mixed baseline: Recorder E2/T, Recorder T depot rates halved for TC/TE SC using Oyama's rule, and Transmtf EU and named layered gel priors. Sublingual E2 uses Kira hold-time fractions with Recorder kinetics. Sublingual EV uses Recorder anchor fractions, and oral EV keeps its additional transit step. |
+| `HRTDB` | Mixed baseline: Recorder E2/T, Recorder T depot rates halved for TC/TE SC using Oyama's rule, Transmtf EU and named layered gel priors, and Kira E2/T nasal and implant priors. Sublingual E2 uses Kira hold-time fractions with Recorder kinetics. Sublingual EV uses Recorder anchor fractions, and oral EV keeps its additional transit step. |
 | `Recorder` | E2/T IM esters, oral E2/EV and lagged TLANDO, E2/EV sublingual, first-order gels, and patches. Oral EV uses the Bateman kernel dispatched by `PKcore.swift`, even though its parameter resolver supplies a hydrolysis rate. HRTDB does not reproduce the source's gel area response. |
 | `Transmtf` | Oral CPA and BICA, E2 IM esters, oral and sublingual E2/EV, patches and named layered gels, including Divigel 1 mg/g. Unlike Recorder, sublingual EV uses a transit step on both branches. No T or first-order gel curve in the selected population path. |
-| `Kira` | [Vendor population PK](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/d9967b0f620f7076a94e354ea9893ab7be0a8c85/src/pk/vendor/pk.ts): oral CPA and BICA, E2 IM exposure `0.078` for EB/EV/EC/EN, slower oral absorption, a separate rapid mucosal decline and a small recycling term. Patches and named layered gels (including Divigel). The [Kira E2 volume rule](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/9d5174e5088c203173cabb4af15cad0258fefc69/src/pk/kernels.ts#L180-L202) uses 45 kg through the floor and recorded weight from 48 kg. Between them, effective kg equals `45 + 3(2u² − u³)` with `u = (kg − 45)/3`. This limits extrapolation at low weights. The aqueous EC variant remains unsupported. |
+| `Kira` | [Vendor population PK](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/d9967b0f620f7076a94e354ea9893ab7be0a8c85/src/pk/vendor/pk.ts): oral CPA and BICA, E2 IM exposure `0.078` for EB/EV/EC/EN, slower oral absorption, a separate rapid mucosal decline and a small recycling term. Patches and named layered gels (including Divigel). The built-in engine supplies E2/T nasal and implant priors. The [Kira E2 volume rule](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/9d5174e5088c203173cabb4af15cad0258fefc69/src/pk/kernels.ts#L180-L202) uses 45 kg through the floor and recorded weight from 48 kg. Between them, effective kg equals `45 + 3(2u² − u³)` with `u = (kg − 45)/3`. This limits extrapolation at low weights. The aqueous EC variant remains unsupported. |
 | `Oyama` | [Population defaults](https://github.com/SmirnovaOyama/Oyama-s-HRT-Tracker/blob/e019def4b4714993059d9c6ade3ce01ace192e52/src/domain/constants.ts): oral CPA and BICA, E2 and T depots, TC/TE SC, E2/EV oral and sublingual, E2 first-order gel, AndroGel 1%, and E2 and T patches. Uses the reference clearance values, not the upstream age and allometric corrections. HRTDB interpolates between the four hold times and clamps outside their range. |
 | `Featherline` | [Active E2 simulation](https://github.com/mkx173/Featherline/blob/41490a59bf8b756177c7549788e698f454b7df22/app/src/main/java/com/mkx/hrttracker/model/pk/PkSimulation.kt): E2 IM, oral and sublingual, first-order gel and patch priors. Sublingual uses the source's fixed default mucosal fraction of `0.08`; HRTDB still requires a recorded hold time. T support is limited to patches from the newer shared core. |
 
@@ -84,6 +84,17 @@ A daily rate supplies constant input in mg/h after division by 24,000. Without a
 | Recorder | 0.0075 | 0.0051 | 0.6 | 2 |
 
 For HRTDB and Recorder, a single-ingredient commercial Androderm snapshot labeled 4,000 µg/day with the same effective rate selects Recorder's dedicated exposure multiplier of 3.5078419552373226, elimination of 0.6/h and volume of 2 L/kg. Other T patches use the generic parameters above with unit exposure. Restricting the multiplier to the matching product is an HRTDB choice. A brand is optional.
+
+### Nasal and implant inputs
+
+The [Kira built-in engine at `668cd75`](https://github.com/xingqimiao/Kira-HRT-Tracker/blob/668cd75d3ecc886ebcfab65b7ddf97a65d4f35ba/logic.ts#L3230-L3482) models nasal doses as first-order absorption and implants as finite constant release. HRTDB applies the Aerodiol (E2) and Natesto (testosterone) nasal priors by active compound, without a brand match. They are not measurements for other formulations.
+
+| Compound | Nasal absorption (1/h) | Nasal exposure | Elimination (1/h) | Volume (L/kg) | Default full implant release (h) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E2 | 3 | 0.25 | 0.41 | 2 | 4,320 |
+| Testosterone | 2 | 0.08 | 0.5 | 1 | 24 / 0.0065 |
+
+Implants use unit exposure and divide the active-equivalent load by the default or caller-specified full release duration. HRTDB also recognizes a linked removal known at the cutoff: it can shorten delivery but never changes the nominal rate or extends delivery beyond depletion. After delivery ends, previously absorbed drug continues to decline. The `HRTDB` baseline keeps its unmodified weight rule; the `Kira` set retains the E2 volume correction above.
 
 ### Oral antiandrogens
 

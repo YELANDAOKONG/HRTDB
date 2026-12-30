@@ -1,7 +1,7 @@
 namespace HRTDB.Estimation.Modeling;
 
 // Sources: Oyama src/domain/shared/math.ts (stable divided differences) and Kira
-// src/pk/kernels.ts (Bateman, sequential chain and finite patch wear).
+// src/pk/kernels.ts (Bateman, sequential chain and finite delivery).
 internal static class Kinetics
 {
     internal static double Chain(double hours, double absorption, double hydrolysis, double elimination)
@@ -16,15 +16,15 @@ internal static class Kinetics
             : absorption * hydrolysis * SecondDifference(absorption, hydrolysis, elimination, hours);
     }
 
-    internal static double Patch(double hours, double wearHours, double absorption, double elimination)
+    internal static double FiniteDelivery(double hours, double deliveryHours, double absorption, double elimination)
     {
         if (hours <= 0)
         {
             return 0;
         }
 
-        var delivered = Math.Min(hours, wearHours);
-        // Removal stops both labeled delivery and absorption from the remaining load.
+        var delivered = Math.Min(hours, deliveryHours);
+        // Once delivery stops, only elimination of the amount already absorbed continues.
         var input = absorption == 0
             ? -double.ExpM1(-elimination * delivered) / elimination
             : Chain(delivered, absorption, 0, elimination);
