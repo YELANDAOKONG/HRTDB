@@ -22,9 +22,10 @@ internal sealed class DoseHistory
     private readonly ParameterSet _parameterSet;
     private readonly ILookup<(string CompoundCode, RouteOfAdministration Route), RouteParameters> _routes;
     private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> _adjustments;
+    private readonly DateTimeOffset? _openPatchWearLimit;
     private ExposureGap? _firstGap;
     private DateTimeOffset? _firstAssumedWear;
-    private DateTimeOffset? _openWearCutoff;
+    private bool _hasOpenPatchWear;
     private bool _hasUnverifiableHistory;
 
     public DoseHistory(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs, ParameterSet parameterSet,
@@ -36,6 +37,7 @@ internal sealed class DoseHistory
             .ToLookup(entry => (entry.CompoundCode, entry.Route));
         _adjustments = adjustments;
         var cutoff = request.AsOf;
+        _openPatchWearLimit = request.LimitOpenPatchWearToCutoff ? cutoff : null;
         var cutoffDate = DateOnly.FromDateTime(cutoff.UtcDateTime);
         var parentCode = request.Target switch
         {
@@ -147,7 +149,7 @@ internal sealed class DoseHistory
         [.. _doses.Select(dose => dose.GetAppliedParameters(depotAbsorption))];
 
     public bool IsIncompleteAt(DateTimeOffset at) =>
-        _hasUnverifiableHistory || _firstGap?.Affects(at) == true || at > _openWearCutoff;
+        _hasUnverifiableHistory || _firstGap?.Affects(at) == true || (_hasOpenPatchWear && at > _openPatchWearLimit);
 
     public bool UsesPlannedWearAt(DateTimeOffset at) => _firstAssumedWear <= at;
 
@@ -433,7 +435,7 @@ internal sealed class DoseHistory
         else if (ends.Length == 0 && log.Administration.Patch?.PlannedWearHours is null)
         {
             wear = null;
-            _openWearCutoff = cutoff;
+            _hasOpenPatchWear = true;
             _diagnostics.Add(new(log.Id, DoseIssue.PatchWearOpen, code));
         }
         else
@@ -446,7 +448,8 @@ internal sealed class DoseHistory
         {
             _diagnostics.Add(new(log.Id, DoseIssue.PatchLoadUsed, code));
         }
-        _doses.Add(new(log.Id, at, parameters, amount, wear ?? (cutoff - at).TotalHours,
+        var deliveryHours = wear ?? (_openPatchWearLimit - at)?.TotalHours ?? double.PositiveInfinity;
+        _doses.Add(new(log.Id, at, parameters, amount, deliveryHours,
             Adjustment: adjustment, OpenWear: wear is null));
     }
 

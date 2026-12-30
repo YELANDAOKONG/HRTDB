@@ -27,6 +27,7 @@ internal static class ConcentrationEngine
             WeightHistory = [.. input.WeightHistory ?? []],
             ParameterSetId = preference.ParameterSetId,
             RouteAdjustments = [.. (model?.RouteAdjustments ?? []).Where(a => a.ArchivedAt is null).Select(Adjustment)],
+            LimitOpenPatchWearToCutoff = input.LimitOpenPatchWearToCutoff,
         };
         var options = request.CalibrationOptions;
         foreach (var setting in preference.Settings)

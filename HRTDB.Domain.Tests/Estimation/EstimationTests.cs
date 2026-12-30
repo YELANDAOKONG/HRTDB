@@ -472,7 +472,7 @@ public sealed class EstimationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Patch_OpenWearIsKnownOnlyThroughCutoff(bool useRate)
+    public void Patch_OpenWearContinuesPastCutoffUntilRemovalIsKnown(bool useRate)
     {
         var patch = Log(TransdermalPatch, Start);
         patch.RecordAdministration(new()
@@ -495,11 +495,54 @@ public sealed class EstimationTests
         Assert.Equal(expected * 1e6 / 140, result.At(cutoff).Exogenous, 9);
         Assert.NotNull(result.At(cutoff).Total);
         Assert.False(result.At(cutoff).UsesPlannedWear);
-        Assert.Null(result.At(cutoff.AddTicks(1)).Total);
-        Assert.True(result.At(cutoff.AddTicks(1)).HasIncompleteHistory);
+        var forecast = result.At(Start.AddHours(24));
+        var expectedForecast = useRate ? 50d / 24000 * (1 - Math.Exp(-24 * .41)) / .41 : .72 * Bateman(24, .007, .41);
+        Assert.Equal(expectedForecast * 1e6 / 140, forecast.Exogenous, 9);
+        Assert.Equal(10 + forecast.Exogenous, forecast.Total);
+        Assert.False(forecast.HasIncompleteHistory);
+        Assert.False(forecast.UsesPlannedWear);
+        Assert.Equal(forecast, HormoneEstimator.Run(request, [patch]).At(forecast.At));
+
         var refreshed = HormoneEstimator.Run(request with { AsOf = removal.CreatedAt }, [patch, removal]);
+        Assert.Equal(6, Assert.Single(refreshed.AppliedParameters).PatchWearHours);
+        Assert.DoesNotContain(refreshed.DoseDiagnostics, d => d.Issue == DoseIssue.PatchWearOpen);
         Assert.True(refreshed.At(cutoff).Exogenous < result.At(cutoff).Exogenous);
         Assert.NotNull(refreshed.At(removal.CreatedAt.AddDays(1)).Total);
+    }
+
+    [Fact]
+    public void Patch_CutoffLimitOnlyChangesOpenWearForecasts()
+    {
+        var product = Product("E2");
+        product.PatchReleaseMcgPerDay = 50;
+        var patch = Patch(product, Start);
+        var cutoff = Start.AddHours(12);
+        var at = Start.AddHours(24);
+        var preference = new EstimationPreference
+        {
+            ProfileId = _profileId, TargetId = "Estradiol", AlgorithmId = "DualDepot",
+            ParameterSetId = "HRTDB", CalibrationMethodId = "None",
+            Settings = [new() { Name = "Baseline", DecimalValue = 10 }],
+        };
+        var input = new ConcentrationInput(cutoff, 70, [patch]);
+        var limitedInput = input with { LimitOpenPatchWearToCutoff = true };
+        var ongoing = HormoneEstimator.Engine.Run(preference, input);
+        var limited = HormoneEstimator.Engine.Run(preference, limitedInput);
+
+        Assert.Equal(ongoing.At(cutoff), limited.At(cutoff));
+        Assert.NotNull(limited.At(cutoff).Total);
+        Assert.Equal(DoseIssue.PatchWearOpen, Assert.Single(limited.DoseDiagnostics).Issue);
+        Assert.Null(Assert.Single(limited.AppliedParameters).PatchWearHours);
+        var forecast = limited.At(at);
+        Assert.Equal(limited.At(cutoff).Exogenous * Math.Exp(-12 * .41), forecast.Exogenous, 9);
+        Assert.True(forecast.HasIncompleteHistory);
+        Assert.Null(forecast.Total);
+
+        patch.Administration = new() { Patch = new(PlannedWearHours: 18) };
+        var planned = HormoneEstimator.Engine.Run(preference, limitedInput).At(at);
+        Assert.Equal(HormoneEstimator.Engine.Run(preference, input).At(at), planned);
+        Assert.True(planned.UsesPlannedWear);
+        Assert.False(planned.HasIncompleteHistory);
     }
 
     [Fact]
