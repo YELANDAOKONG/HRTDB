@@ -191,15 +191,24 @@ A `MedicationTemplate` stores a named reusable definition in one profile. Copyin
 - Optional `BodyWeightKg` is positive. Preserve it independently of measurements. The built-in estimator selects the latest eligible weight at each evaluation instant, preferring a measurement over a log at equal times. It excludes date-only measurements and estimated dose times, rejects conflicting same-source values and uses the request weight before the first observation. Preserve the actual weight. For Kira estradiol only, model 1.4.0 uses an effective weight for distribution volume during prediction and calibration. Use 45 kg through 45 kg, the selected weight from 48 kg onward and `45 + 3(2u² − u³)` between them, where `u = (kg − 45)/3`.
 - `EstimationInputs` is an array unique by case-sensitive `(AlgorithmId, Name)`. Both strings are nonblank without surrounding whitespace. Supply a decimal value and an optional nonblank unit. Preserve other algorithms' inputs without applying them. For supported overrides, a matching single-dose input takes precedence over personal adjustments and then the default derived from recorded facts. Unknown optional modifiers leave the base calculation unchanged with a diagnostic. A missing required input or known incompatible preparation may prevent estimation.
 
+### Nasal and implant estimation
+
+Built-in model 1.6.0 adds nasal and implant estimation for E2 and testosterone to the `HRTDB` and `Kira` parameter sets. Other sets do not inherit these routes. This requires no new wire fields or schema version.
+
+- Record a nasal dose as `Administration` with route `Intranasal`. The estimator applies first-order absorption to the positive, non-estimated `ActiveEquivalentMg` from the dose snapshot.
+- Record insertion as `ImplantInserted` with route and unit `Implant`. Quantity is one device, not its mass. A positive, non-estimated `ActiveEquivalentMg` is required for estimation; unknown loads remain valid historical records.
+- Use a default full release duration of 4,320 hours for E2 or `24 / 0.0065` hours for testosterone. Override it with a positive `EstimationInputs` value named `ImplantReleaseHours` for the selected `AlgorithmId`. Omit `Unit` or use `h`. Do not interpret the override as an observed removal.
+- Divide the active-equivalent load by the full release duration to determine the constant input rate. A valid linked `ImplantRemoved` with a known time, available at `AsOf`, can shorten delivery without changing that rate. Conflicting or invalid linked removals leave a gap. After delivery stops, only elimination continues.
+
 ### Patch estimation
 
 Preserve the single-device load, the snapshot release rate, the application release rate and the planned duration independently. Omit unknown values. Never infer a daily rate from the load or write an estimated end as a removal. A brand is optional. A missing estimator input does not invalidate a historical record.
 
-Built-in model 1.5.0 uses the following rules for supported patch ingredients. Other algorithms may interpret the same recorded facts independently.
+Built-in model 1.7.0 uses the following rules for supported patch ingredients. Other algorithms may interpret the same recorded facts independently.
 
 - Prefer `Administration.Patch.ReleaseMcgPerDay` over `Snapshot.PatchReleaseMcgPerDay`. Divide µg/day by 24,000 to obtain mg/hour for constant input. If neither rate is present, a known, positive, non-estimated `ActiveEquivalentMg` enables first-order absorption from the load (`PatchLoadUsed`). The parameter set supplies the absorption coefficient. Do not add the two modes together.
 - A valid linked removal available at `AsOf` ends delivery. With no removal, use `PlannedWearHours` when available (`PlannedWearUsed`). Conflicting or invalid linked removals leave a gap. After delivery stops, only elimination continues.
-- With neither removal nor planned duration, assume continuous wear through `AsOf` (`PatchWearOpen`). Leave the reported wear duration absent. Later estimates include only previously delivered exposure, mark history incomplete and omit the total. These diagnostics and calculated values are runtime results.
+- With neither removal nor planned duration, assume ongoing wear, including after `AsOf` (`PatchWearOpen`). Leave the reported wear duration absent. A caller can opt into `LimitOpenPatchWearToCutoff`; estimates after `AsOf` then include only previously delivered exposure, mark history incomplete and omit the total. This option, diagnostics and calculated values are runtime-only, not wire fields.
 
 ### Enumerations
 
