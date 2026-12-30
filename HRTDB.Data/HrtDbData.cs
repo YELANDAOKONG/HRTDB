@@ -35,10 +35,11 @@ public static class HrtDbData
             var key = DeriveKey(credentials, method, salt);
             try
             {
-                var aad = BuildAssociatedData(format, method, salt);
+                var aad = BuildAssociatedData(format, EnvelopeVersion.Current, method, salt);
                 var ciphertext = LayeredEncryption.Encrypt(key, plaintext, aad);
                 return ProtocolDocumentCodec.Write(new DataEncryptionEnvelope
                 {
+                    EnvelopeVersion = EnvelopeVersion.Current,
                     KeyDerivation = method,
                     Salt = salt,
                     Ciphertext = ciphertext,
@@ -111,6 +112,11 @@ public static class HrtDbData
 
     private static byte[] Decrypt(DataEncryptionEnvelope envelope, DataFormat format, DataEncryptionCredentials credentials)
     {
+        if (envelope.EnvelopeVersion != EnvelopeVersion.Current)
+        {
+            throw new InvalidDataException("Unsupported envelope version.");
+        }
+
         if (envelope.Salt.Length != SaltLength || envelope.Ciphertext.Length < LayeredEncryption.Overhead)
         {
             throw new InvalidDataException("The encrypted envelope has invalid binary members.");
@@ -126,7 +132,7 @@ public static class HrtDbData
         try
         {
             return LayeredEncryption.Decrypt(key, envelope.Ciphertext,
-                BuildAssociatedData(format, envelope.KeyDerivation, envelope.Salt));
+                BuildAssociatedData(format, envelope.EnvelopeVersion, envelope.KeyDerivation, envelope.Salt));
         }
         catch (CryptographicException error)
         {
@@ -170,7 +176,7 @@ public static class HrtDbData
         throw new InvalidDataException("Unsupported key derivation method.");
     }
 
-    private static byte[] BuildAssociatedData(DataFormat format, string method, byte[] salt)
+    private static byte[] BuildAssociatedData(DataFormat format, EnvelopeVersion version, string method, byte[] salt)
     {
         var formatToken = format switch
         {
@@ -181,7 +187,7 @@ public static class HrtDbData
             _ => throw new ArgumentOutOfRangeException(nameof(format)),
         };
         return [.. Encoding.ASCII.GetBytes(AadPrefix), .. Encoding.ASCII.GetBytes(formatToken), (byte)'\n',
-            .. Encoding.ASCII.GetBytes(method), (byte)'\n', .. salt];
+            .. Encoding.ASCII.GetBytes(version.ToString()), (byte)'\n', .. Encoding.ASCII.GetBytes(method), (byte)'\n', .. salt];
     }
 
     private static bool IsEnvelope(JToken root)
@@ -191,7 +197,7 @@ public static class HrtDbData
             throw new InvalidDataException("The document root must be an object.");
         }
 
-        var envelopeNames = new[] { "KeyDerivation", "Salt", "Ciphertext" };
+        var envelopeNames = new[] { "EnvelopeVersion", "KeyDerivation", "Salt", "Ciphertext" };
         var snapshotNames = new[] { "GeneralVersion", "Profiles", "Medications" };
         var envelopeMember = obj.Properties().Any(value => envelopeNames.Contains(value.Name, StringComparer.Ordinal));
         var snapshotMember = obj.Properties().Any(value => snapshotNames.Contains(value.Name, StringComparer.Ordinal));

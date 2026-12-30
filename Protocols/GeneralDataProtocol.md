@@ -1,6 +1,15 @@
 # HRTDB General Data Protocol
 
-**Draft version `0.0.0.0`.** Validate the complete schema below. Earlier draft layouts are outside the scope of this specification.
+## Supported versions
+
+This draft supports only the versions listed below. Snapshot and envelope versions evolve independently.
+
+| Member | Supported version |
+| --- | --- |
+| `GeneralVersion` (snapshot) | `0.0.0.0` |
+| `EnvelopeVersion` (encrypted envelope) | `0.0.0.0` |
+
+Validate the complete schema below. Earlier draft layouts are outside the scope of this specification.
 
 This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, BSON, and MessagePack represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
@@ -68,7 +77,7 @@ An export contains all records in the dataset, including archived records and bo
 
 ### GeneralVersion
 
-`GeneralVersion` is the complete Domain version object. It contains `Major`, `Minor`, `Patch`, and `Revision` as non-negative `Int32` members, `Type` as a `VersionType` enum name, and the nullable `Tag`, `Hash`, `Build`, and `Comment` string members. Write the four numeric members as integers, not a dotted string. For this draft, all four integers are zero. Readers must accept only tuples they explicitly support. Equality, ordering, and compatibility checks use only `Major`, `Minor`, `Patch`, and `Revision`; metadata does not affect them. `PersonalPkModel.ModelVersion` and `PersonalPkModel.Revision` identify a model, not the export protocol.
+`GeneralVersion` is the complete Domain version object. It contains `Major`, `Minor`, `Patch`, and `Revision` as non-negative `Int32` members, `Type` as a `VersionType` enum name, and the nullable `Tag`, `Hash`, `Build`, and `Comment` string members. Write the four numeric members as integers, not a dotted string. Readers must accept only the snapshot version listed in [Supported versions](#supported-versions). Equality, ordering, and compatibility checks use only `Major`, `Minor`, `Patch`, and `Revision`; metadata does not affect them. `PersonalPkModel.ModelVersion` and `PersonalPkModel.Revision` identify a model, not the export protocol.
 
 ### Domain records
 
@@ -284,10 +293,11 @@ PersonalPkModels: []
 
 ## Encrypted envelope
 
-Serialize the entire snapshot first, then encrypt its exact bytes in the selected format. The outer envelope uses the same format as the plaintext snapshot. It contains exactly the members below. All version and Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
+Serialize the entire snapshot first, then encrypt its exact bytes in the selected format. The outer envelope uses the same format as the plaintext snapshot. It contains exactly the members below. The snapshot version and all Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
 
 | Root member | Type and meaning |
 | --- | --- |
+| `EnvelopeVersion` | Mapping with exactly four required non-negative `Int32` members, `Major`, `Minor`, `Patch`, and `Revision`. See [Supported versions](#supported-versions) for the required envelope version. |
 | `KeyDerivation` | String, either `Argon2id` for a password or `HkdfSha512` for an external high-entropy key. |
 | `Salt` | `Bytes`; exactly 16 decoded bytes, generated independently for each export by a cryptographically secure random generator. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`; MessagePack uses `bin`. |
 | `Ciphertext` | `Bytes`; authenticated encrypted snapshot with the byte layout below. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`; MessagePack uses `bin`. |
@@ -307,17 +317,18 @@ The file cannot override key derivation parameters. Reject an unsupported method
 
 ```text
 Aad = ASCII("HRTDB DATA\n") || ASCII(Format) || ASCII("\n")
+      || ASCII(EnvelopeVersion) || ASCII("\n")
       || ASCII(KeyDerivation) || ASCII("\n") || SaltBytes
 ```
 
-`HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json`, `Yaml`, `Bson`, or `MessagePack`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text or binary framing. There is no trailing delimiter after `SaltBytes`. This binds the outer format, key derivation method, and salt without depending on mapping order or serialized header whitespace.
+Encode `EnvelopeVersion` as four unsigned decimal components in the listed order, separated by dots without leading zeros. `HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json`, `Yaml`, `Bson`, or `MessagePack`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text or binary framing. There is no trailing delimiter after `SaltBytes`. This binds the outer format, envelope version, key derivation method, and salt without depending on mapping order or serialized header whitespace.
 
 1. Generate independent random nonces for each encryption: 16 bytes for Twofish-EAX and 12 bytes for AES-GCM. Use 16-byte authentication tags for both layers.
 2. Encrypt the snapshot with Twofish-256-EAX (inner key, EAX nonce, `Aad`). The inner result is `EaxCiphertext || EaxTag`.
 3. Encrypt `EaxNonce || EaxCiphertext || EaxTag` with AES-256-GCM (outer key, GCM nonce, `Aad`). The outer result is `GcmCiphertext || GcmTag`.
 4. Store `GcmNonce || GcmCiphertext || GcmTag` in `Ciphertext`. JSON/YAML use its canonical Base64 encoding; BSON uses binary subtype `0x00`; MessagePack uses `bin`. There are 60 bytes of overhead before Base64 encoding. The EAX nonce and tag are inside the outer ciphertext; they are not separate envelope fields.
 
-To read, validate the envelope and decode its binary members according to the selected format. Reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
+Reject missing or unsupported envelope versions before key derivation. Re-export older unversioned encrypted files with the new writer after reading them with the previous reader. To read, validate the envelope and decode its binary members according to the selected format. Reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
 
 Twofish-EAX and AES-GCM operations must use established cryptographic libraries and the exact parameters above. The HRTDB `LayeredEncryption` primitive implements this byte layout and accepts `Aad` as application input. The library's XTS data-unit primitive is not an export format.
 

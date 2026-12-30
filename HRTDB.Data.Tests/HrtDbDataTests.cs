@@ -1,4 +1,7 @@
 using System.Security.Cryptography;
+using System.Text;
+
+using Newtonsoft.Json.Linq;
 
 using HRTDB.Data;
 using HRTDB.Data.Enums;
@@ -10,6 +13,25 @@ namespace HRTDB.Data.Tests;
 
 public sealed class HrtDbDataTests
 {
+    [Fact]
+    public void Import_RequiresSupportedEnvelopeVersion()
+    {
+        var credentials = DataEncryptionCredentials.FromKey(RandomNumberGenerator.GetBytes(32));
+        var data = HrtDbData.Export(new DataSnapshot(), DataFormat.Json, credentials);
+        var root = JObject.Parse(Encoding.UTF8.GetString(data));
+        var version = Assert.IsType<JObject>(root["EnvelopeVersion"]);
+        Assert.True(JToken.DeepEquals(JObject.Parse("{Major:0,Minor:0,Patch:0,Revision:0}"), version));
+
+        void Import() => HrtDbData.Import(Encoding.UTF8.GetBytes(root.ToString()), DataFormat.Json, credentials);
+
+        version["Revision"] = 1;
+        Assert.Equal("Unsupported envelope version.", Assert.Throws<InvalidDataException>(Import).Message);
+        version.Remove("Revision");
+        Assert.Throws<InvalidDataException>(Import);
+        root.Remove("EnvelopeVersion");
+        Assert.Throws<InvalidDataException>(Import);
+    }
+
     [Theory]
     [InlineData(DataFormat.Json)]
     [InlineData(DataFormat.Yaml)]

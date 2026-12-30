@@ -96,6 +96,15 @@ public sealed class MessagePackDataTests
     {
         using MessagePackWriter writer = new();
         writer.WriteMapHeader(envelope.Count);
+        writer.WriteString("EnvelopeVersion");
+        var version = (JObject)envelope["EnvelopeVersion"]!;
+        writer.WriteMapHeader(version.Count);
+        foreach (var component in version.Properties())
+        {
+            writer.WriteString(component.Name);
+            writer.WriteInt64(component.Value.Value<long>());
+        }
+
         writer.WriteString("KeyDerivation");
         writer.WriteString(envelope.Value<string>("KeyDerivation"));
         writer.WriteString("Salt");
