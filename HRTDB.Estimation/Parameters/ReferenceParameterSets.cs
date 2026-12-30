@@ -35,7 +35,7 @@ internal static class ReferenceParameterSets
                 SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
             standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
         new(new("Kira", "Kira HRT Tracker", "Kira d9967b0",
-                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T or low-weight volume correction."),
+                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. E2 volume uses a 45 kg floor with a smooth transition to 48 kg. No T."),
             [.. VendorAntiandrogens(Kira),
                 .. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),

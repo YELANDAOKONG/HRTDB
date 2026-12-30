@@ -428,13 +428,32 @@ public sealed class EstimationTests
         Assert.True(refreshed.At(at).Exogenous < replay.At(at).Exogenous);
     }
 
+    [Fact]
+    public void Sublingual_PresetsStoreMinutesAndCustomDurationsInterpolate()
+    {
+        Assert.Equal(new SublingualDetails(2), SublingualDetails.Quick);
+        Assert.Equal(new SublingualDetails(5), SublingualDetails.Casual);
+        Assert.Equal(new SublingualDetails(10), SublingualDetails.Standard);
+        Assert.Equal(new SublingualDetails(15), SublingualDetails.Strict);
+
+        var dose = Direct(Sublingual, "E2", 1);
+        dose.Administration = new() { Sublingual = new(7.5m) };
+        var result = HormoneEstimator.Run(Request(), [dose]);
+        Assert.Equal(.045, Assert.Single(result.AppliedParameters).Route.FastFraction, 12);
+        var fixedModel = HormoneEstimator.Run(Request() with { ParameterSetId = "Featherline" }, [dose]);
+        Assert.Equal(.08, Assert.Single(fixedModel.AppliedParameters).Route.FastFraction);
+    }
+
     [Theory]
-    [InlineData(4, .0075, .01)]
+    [InlineData(1, .0075, .01)]
+    [InlineData(2, .0075, .01)]
+    [InlineData(4, .0225, .03)]
     [InlineData(5, .03, .04)]
-    [InlineData(9, .03, .04)]
+    [InlineData(9, .054, .096)]
     [InlineData(10, .06, .11)]
-    [InlineData(14, .06, .11)]
+    [InlineData(14, .102, .166)]
     [InlineData(15, .1125, .18)]
+    [InlineData(20, .1125, .18)]
     public void Sublingual_DefaultUsesKiraHoldTiersOnlyForE2(int minutes, double kiraFraction, double recorderFraction)
     {
         var e2 = Direct(Sublingual, "E2", 1);
@@ -449,14 +468,14 @@ public sealed class EstimationTests
         Assert.Equal("HRTDB", baseline.ParameterSet.Id);
         var baselineE2 = Assert.Single(baseline.AppliedParameters, applied => applied.LogId == e2.Id).Route;
         var recorderE2 = Assert.Single(recorder.AppliedParameters, applied => applied.LogId == e2.Id).Route;
-        Assert.Equal(kiraFraction, baselineE2.FastFraction);
-        Assert.Equal(kiraFraction, Assert.Single(kira.AppliedParameters).Route.FastFraction);
-        Assert.Equal(recorderFraction, recorderE2.FastFraction);
+        Assert.Equal(kiraFraction, baselineE2.FastFraction, 12);
+        Assert.Equal(kiraFraction, Assert.Single(kira.AppliedParameters).Route.FastFraction, 12);
+        Assert.Equal(recorderFraction, recorderE2.FastFraction, 12);
         Assert.Equal(recorderE2.SlowRate, baselineE2.SlowRate);
         Assert.Equal(recorderE2.FastEliminationRate, baselineE2.FastEliminationRate);
         Assert.Equal(recorderE2.SwallowedRecyclingExposure, baselineE2.SwallowedRecyclingExposure);
         var baselineEv = Assert.Single(baseline.AppliedParameters, applied => applied.LogId == ev.Id).Route;
-        Assert.Equal(recorderFraction, baselineEv.FastFraction);
+        Assert.Equal(recorderFraction, baselineEv.FastFraction, 12);
         Assert.Equal(Assert.Single(recorder.AppliedParameters, applied => applied.LogId == ev.Id).Route, baselineEv);
     }
 
@@ -866,6 +885,7 @@ public sealed class EstimationTests
         }
 
         Assert.Equal(cpaPeak, Estimate(cpa, "CPA", 100, 1, 3), 8);
+        Assert.Equal(cpaPeak * 70 / 40, Estimate(cpa with { BodyWeightKg = 40 }, "CPA", 100, 1, 3), 8);
         var cpaLow = set is "Transmtf" or "Kira" ? 4.97145470572695 : 4.891177484837635;
         Assert.Equal(cpaLow, Estimate(cpa, "CPA", 2, 1, 1.6), 8);
         Assert.Equal(cpaDay28, Estimate(cpa, "CPA", 10, 28, 28 * 24), 8);
@@ -985,6 +1005,45 @@ public sealed class EstimationTests
             preference.Settings = [invalid];
             Assert.ThrowsAny<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
         }
+    }
+
+    [Theory]
+    [InlineData("Kira", 40, 45)]
+    [InlineData("Kira", 45, 45)]
+    [InlineData("Kira", 46.5, 46.125)]
+    [InlineData("Kira", 48, 48)]
+    [InlineData("Kira", 55, 55)]
+    [InlineData("HRTDB", 40, 40)]
+    public void EstradiolVolume_UsesSelectedWeightRule(string set, double kg, double effectiveKg)
+    {
+        var dose = Direct(Oral, "E2", 1);
+        var request = Request() with { ParameterSetId = set, BodyWeightKg = 70 };
+        var at = Start.AddHours(2);
+        var reference = HormoneEstimator.Run(request, [dose]).At(at).Exogenous;
+        var actual = HormoneEstimator.Run(request with { BodyWeightKg = kg }, [dose]).At(at).Exogenous;
+        Assert.Equal(reference * 70 / effectiveKg, actual, 9);
+    }
+
+    [Fact]
+    public void KiraVolume_UsesWeightAtSampleForCalibrationAndPrediction()
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var request = Request() with { ParameterSetId = "Kira", BodyWeightKg = 70, Baseline = 10 };
+        var reference = HormoneEstimator.Run(request, [dose]);
+        var sample = Start.AddHours(24);
+        var expected = reference.At(sample).Exogenous * 70 / 45;
+        var report = Report(sample, sample.AddHours(1), (decimal)(10 + expected), LabUnit.PgPerMl);
+        var result = HormoneEstimator.Run(request with
+        {
+            Calibration = CalibrationMethod.Amplitude,
+            WeightHistory = [new() { ProfileId = _profileId, Date = dose.Date.AddDays(1), Time = dose.Time,
+                Weight = 40, WeightUnit = MassUnit.Kilogram }],
+        }, [dose], [report]);
+
+        Assert.Equal(1, result.Amplitude, 5);
+        Assert.Equal(expected, result.At(sample).Exogenous, 5);
+        var earlier = sample.AddHours(-1);
+        Assert.Equal(reference.At(earlier).Exogenous, result.At(earlier).Exogenous, 5);
     }
 
     [Fact]

@@ -18,6 +18,7 @@ internal sealed class DoseHistory
     private readonly List<ModeledDose> _doses = [];
     private readonly ImmutableArray<DoseDiagnostic>.Builder _diagnostics = ImmutableArray.CreateBuilder<DoseDiagnostic>();
     private readonly WeightHistory _weights;
+    private readonly bool _useKiraEstradiolVolume;
     private readonly ParameterSet _parameterSet;
     private readonly ILookup<(string CompoundCode, RouteOfAdministration Route), RouteParameters> _routes;
     private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> _adjustments;
@@ -29,6 +30,7 @@ internal sealed class DoseHistory
         IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> adjustments)
     {
         _parameterSet = parameterSet;
+        _useKiraEstradiolVolume = parameterSet.Info.Id == "Kira" && request.Target == EstimationTarget.Estradiol;
         _routes = parameterSet.EntriesFor(request.Model).Where(entry => entry.Target == request.Target)
             .ToLookup(entry => (entry.CompoundCode, entry.Route));
         _adjustments = adjustments;
@@ -147,12 +149,31 @@ internal sealed class DoseHistory
 
     public double At(DateTimeOffset at, double absorption)
     {
-        var weight = _weights.At(at);
+        var weight = VolumeWeightAt(at);
         return _doses.Sum(dose => dose.ConcentrationAt(at, absorption, weight));
     }
 
     public bool HasDepotContributionAt(DateTimeOffset at) => _doses.Any(dose =>
-        ParameterCatalog.IsDepot(dose.Parameters.Route) && dose.ConcentrationAt(at, 1, _weights.At(at)) > 0);
+        ParameterCatalog.IsDepot(dose.Parameters.Route) && dose.ConcentrationAt(at, 1, VolumeWeightAt(at)) > 0);
+
+    private double VolumeWeightAt(DateTimeOffset at)
+    {
+        const double floorKg = 45;
+        const double blendKg = 3;
+        var kg = _weights.At(at);
+        if (!_useKiraEstradiolVolume || kg >= floorKg + blendKg)
+        {
+            return kg;
+        }
+        if (kg <= floorKg)
+        {
+            return floorKg;
+        }
+
+        // Kira src/pk/kernels.ts: match the floor's zero slope and the linear branch's unit slope.
+        var u = (kg - floorKg) / blendKg;
+        return floorKg + blendKg * (2 * u * u - u * u * u);
+    }
 
     internal static bool HasUnverifiableVersion(TrackedRecord record, DateTimeOffset cutoff) =>
         record.CreatedAt == default || record.UpdatedAt > cutoff ||
