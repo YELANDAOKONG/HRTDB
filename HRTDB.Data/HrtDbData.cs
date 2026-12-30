@@ -177,6 +177,7 @@ public static class HrtDbData
             DataFormat.Json => "Json",
             DataFormat.Yaml => "Yaml",
             DataFormat.Bson => "Bson",
+            DataFormat.MessagePack => "MessagePack",
             _ => throw new ArgumentOutOfRangeException(nameof(format)),
         };
         return [.. Encoding.ASCII.GetBytes(AadPrefix), .. Encoding.ASCII.GetBytes(formatToken), (byte)'\n',

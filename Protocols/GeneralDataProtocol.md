@@ -2,19 +2,22 @@
 
 **Draft version `0.0.0.0`.** Validate the complete schema below. Earlier draft layouts are outside the scope of this specification.
 
-This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, and BSON represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
+This specification defines a portable, lossless export of one HRTDB dataset. An export is either a plaintext snapshot or an authenticated encrypted envelope containing that snapshot. JSON, YAML, BSON, and MessagePack represent the same data model. This protocol does not define database restore, merge, or conflict resolution.
 
 A JSON or YAML file contains exactly one root mapping encoded as UTF-8 without a byte order mark. A BSON file contains exactly one BSON document, with no leading or trailing bytes. The root BSON document uses the snapshot or encrypted-envelope shape defined below. For file names, `.json`, `.yaml`, and `.yml` identify JSON or YAML, and `.bson` identifies BSON. BSON strings use UTF-8 as defined by BSON. Reject duplicate BSON field names.
 
 ## Document format
 
-- Encode exactly one root value as JSON, YAML, or BSON. JSON and YAML use UTF-8 without a byte order mark; writers use LF line endings. BSON uses the single-document container described above. Use one format throughout a file. The caller can specify the format; for a file, `.json`, `.yaml`, `.yml`, or `.bson` can identify it. Do not select an encryption format by trying to decrypt the same input as different formats.
+- Encode exactly one root mapping as JSON, YAML, BSON, or MessagePack, with no leading or trailing data outside the document except whitespace in JSON/YAML. Use one format throughout a file. The caller can specify the format; for a file, `.json`, `.yaml`, `.yml`, `.bson`, or `.msgpack` can identify it. Do not select an encryption format by trying to decrypt the same input as different formats.
 - Member names are case-sensitive PascalCase strings. Mapping order has no meaning. Preserve the order of array elements, especially `InventoryLot.Entries`, whose order determines stock balances.
 - Every listed member is required unless marked `?`. Writers omit absent optional members; readers treat explicit `null` as absence only for optional members. Empty arrays, empty strings, zero, and `false` are values, not absence. A missing required value must not be supplied from a model constructor or default initializer.
 - Reject unknown members, unknown enum values, duplicate mapping keys, and values of the wrong type. Do not coerce strings to numbers or numbers to enums. A document must match exactly one root shape: the [snapshot](#snapshot) or the [encrypted envelope](#encrypted-envelope).
-- YAML is restricted to mappings, sequences, and JSON-compatible scalars. String values must be quoted; mapping keys may be plain or quoted. A quoted scalar value is a string. A plain scalar value must be `true`, `false`, `null`, or a JSON number token; interpret it from the source token rather than the parser's default YAML type resolution. Do not use explicit tags, anchors, aliases, merge keys, or multiple documents.
+- YAML is restricted to mappings, sequences, and JSON-compatible scalars. String values must be quoted; mapping keys may be plain or quoted. A quoted scalar value is a string. A plain scalar value must be `true`, `false`, `null`, or a JSON number token; interpret it from the source token rather than the parser's default YAML type resolution. Do not use explicit tags, anchors, aliases, merge keys, or multiple documents. Writers use LF line endings for JSON and YAML.
+- MessagePack uses standard maps with UTF-8 string keys, arrays, strings, Boolean, nil, integers, binary64 floating point, and `bin`. Reject non-string keys, invalid UTF-8, extension values (including timestamps), malformed values, and trailing bytes. Do not wrap the document in compression or library-specific type metadata.
 
 ### Scalar types
+
+In MessagePack, `Int32` and `Int64` use any MessagePack integer encoding whose value fits the specified signed range. `Double` uses `float64`, not `float32` or integer encodings. `Decimal` uses the same invariant `G29` string as BSON; `Bytes` uses `bin`, not a string or array. UUIDs, enum names, dates, times, durations, and instants are strings. The instant writer uses the BSON UTC spelling with seven fractional digits; the reader accepts the JSON/YAML instant spellings, including valid offsets.
 
 | Type | Representation |
 | --- | --- |
@@ -27,7 +30,7 @@ A JSON or YAML file contains exactly one root mapping encoded as UTF-8 without a
 | `Uuid` | Hyphenated hexadecimal UUID string in `8-4-4-4-12` form. Write lowercase; accept either hex case and compare by UUID value. BSON also uses a string, not a binary UUID subtype. |
 | `Date` | Gregorian date string, `YYYY-MM-DD`, with year 0001–9999 and no time or offset. |
 | `Time` | Time-of-day string, `HH:mm:ss.fffffff` (24-hour clock, exactly seven fractional digits, no offset). |
-| `TimeSpan` | Invariant .NET constant-format duration string in all three formats. Write `[d.]hh:mm:ss[.fffffff]` for positive intervals, omitting zero days and a zero fraction. For example, 84 hours is `"3.12:00:00"`. Each fractional tick is 100 ns. |
+| `TimeSpan` | Invariant .NET constant-format duration string in all formats. Write `[d.]hh:mm:ss[.fffffff]` for positive intervals, omitting zero days and a zero fraction. For example, 84 hours is `"3.12:00:00"`. Each fractional tick is 100 ns. |
 | `DateTimeOffset` | Gregorian instant string `YYYY-MM-DDTHH:mm:ss.fffffffZ` in BSON; in JSON/YAML use `YYYY-MM-DDTHH:mm:ss[.fraction]Z`, with one to seven fractional digits when present. Writers emit UTC with `Z`. JSON/YAML readers also accept `±HH:mm` within ±14 hours and normalize to UTC without changing the instant. Both the input time and its UTC equivalent must fall in years 0001–9999. |
 | `Bytes` | Canonical standard Base64 string (RFC 4648), with required padding where applicable, zero unused pad bits, and no whitespace in JSON/YAML. BSON uses the BSON binary type with generic subtype `0x00`. Reject noncanonical encodings. |
 | Enum name | String matching a token in [Enumerations](#enumerations), including case. BSON uses a string. |
@@ -276,13 +279,13 @@ PersonalPkModels: []
 
 ## Encrypted envelope
 
-Serialize the entire snapshot first, then encrypt its exact bytes in the selected format: UTF-8 JSON/YAML text or one BSON document. The outer envelope uses the same format (JSON, YAML, or BSON) as the plaintext snapshot. It contains exactly the members below. All version and Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
+Serialize the entire snapshot first, then encrypt its exact bytes in the selected format. The outer envelope uses the same format as the plaintext snapshot. It contains exactly the members below. All version and Domain data, including attachment metadata and content, remain inside the ciphertext. The envelope does not hide the approximate size of the snapshot.
 
 | Root member | Type and meaning |
 | --- | --- |
 | `KeyDerivation` | String, either `Argon2id` for a password or `HkdfSha512` for an external high-entropy key. |
-| `Salt` | `Bytes`; exactly 16 decoded bytes, generated independently for each export by a cryptographically secure random generator. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`. |
-| `Ciphertext` | `Bytes`; authenticated encrypted snapshot with the byte layout below. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`. |
+| `Salt` | `Bytes`; exactly 16 decoded bytes, generated independently for each export by a cryptographically secure random generator. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`; MessagePack uses `bin`. |
+| `Ciphertext` | `Bytes`; authenticated encrypted snapshot with the byte layout below. JSON/YAML use canonical Base64; BSON uses binary subtype `0x00`; MessagePack uses `bin`. |
 
 ### Key derivation
 
@@ -302,12 +305,12 @@ Aad = ASCII("HRTDB DATA\n") || ASCII(Format) || ASCII("\n")
       || ASCII(KeyDerivation) || ASCII("\n") || SaltBytes
 ```
 
-`HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json`, `Yaml`, or `Bson`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text or BSON encoding. There is no trailing delimiter after `SaltBytes`. This binds the outer format, key derivation method, and salt without depending on mapping order or serialized header whitespace.
+`HRTDB DATA` is the associated-data prefix, not a file signature in this layout. `Format` is the exact ASCII token `Json`, `Yaml`, `Bson`, or `MessagePack`, corresponding to the selected file format. `KeyDerivation` is the exact field value, `\n` is one LF byte, and `SaltBytes` is the decoded salt, not its Base64 text or binary framing. There is no trailing delimiter after `SaltBytes`. This binds the outer format, key derivation method, and salt without depending on mapping order or serialized header whitespace.
 
 1. Generate independent random nonces for each encryption: 16 bytes for Twofish-EAX and 12 bytes for AES-GCM. Use 16-byte authentication tags for both layers.
 2. Encrypt the snapshot with Twofish-256-EAX (inner key, EAX nonce, `Aad`). The inner result is `EaxCiphertext || EaxTag`.
 3. Encrypt `EaxNonce || EaxCiphertext || EaxTag` with AES-256-GCM (outer key, GCM nonce, `Aad`). The outer result is `GcmCiphertext || GcmTag`.
-4. Store `GcmNonce || GcmCiphertext || GcmTag` in `Ciphertext`. JSON/YAML use its canonical Base64 encoding; BSON stores those bytes directly with binary subtype `0x00`. There are 60 bytes of overhead before Base64 encoding. The EAX nonce and tag are inside the outer ciphertext; they are not separate envelope fields.
+4. Store `GcmNonce || GcmCiphertext || GcmTag` in `Ciphertext`. JSON/YAML use its canonical Base64 encoding; BSON uses binary subtype `0x00`; MessagePack uses `bin`. There are 60 bytes of overhead before Base64 encoding. The EAX nonce and tag are inside the outer ciphertext; they are not separate envelope fields.
 
 To read, validate the envelope and decode its binary members according to the selected format. Reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
 
@@ -315,12 +318,12 @@ Twofish-EAX and AES-GCM operations must use established cryptographic libraries 
 
 ## Conformance checks
 
-- JSON, YAML, and BSON for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
+- JSON, YAML, BSON, and MessagePack for the same dataset decode to the same values, including decimal quantities, archived and nested records, historical dose snapshots, ordered stock entries, and exact attachment bytes.
 - Check a multi-profile snapshot with shared and custom lab markers, both forms of direct administration, a linked inventory lot without a batch number, and a UTC recurrence. Reject cross-profile references, a lot for a different medication, and a direct log missing its snapshot. Verify that an offset-bearing timestamp normalizes to the same instant and that a date-only record stays date-only.
 - For an observation with `Observed = 37` and `Predicted = 36`, verify that writers emit `Residual = 1`. Reject a missing, null, or incorrectly typed residual. If the input contains a valid decimal value of 2 instead, the reconstructed residual is still 1.
 - Missing required members, duplicate keys or IDs, dangling typed references, unknown members or enum tokens, and unsupported version tuples are rejected without substituting defaults.
-- Test both credential modes in JSON, YAML, and BSON. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
-- Do not log exported records, attachment contents, credentials, keys, or decrypted bytes. Bound input and allocation sizes before processing untrusted files; an implementation that cannot handle a file must reject it rather than silently truncate the export.
+- Test both credential modes in every format. An encrypted snapshot must round-trip. Incorrect credentials, changed salt, changed or truncated ciphertext, and a changed format must fail authentication or envelope validation without releasing any plaintext.
+- Do not log exported records, attachment contents, credentials, keys, or decrypted bytes. Bound input and allocation sizes before processing untrusted files; an implementation that cannot handle a file must reject it rather than silently truncate the export. The .NET MessagePack implementation limits each document to 128 MiB, 32 levels (root at level 1), and 1,000,000 value nodes including containers but excluding map keys.
 
 ## Repository references
 

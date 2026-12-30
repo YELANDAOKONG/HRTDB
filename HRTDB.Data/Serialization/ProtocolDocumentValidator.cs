@@ -25,7 +25,7 @@ internal static class ProtocolDocumentValidator
     public static T Deserialize<T>(JToken token, DataFormat format)
     {
         Validate(token, typeof(T), "$", null, format);
-        return ProtocolDocumentCodec.Deserialize<T>(token);
+        return ProtocolDocumentCodec.Deserialize<T>(token, format);
     }
 
     private static void Validate(JToken token, Type type, string path, PropertyInfo? property, DataFormat format)
@@ -88,7 +88,7 @@ internal static class ProtocolDocumentValidator
 
         if (effectiveType == typeof(byte[]))
         {
-            if (format == DataFormat.Bson)
+            if (format is DataFormat.Bson or DataFormat.MessagePack)
             {
                 RequireToken(token, JTokenType.Bytes, path);
             }
@@ -120,7 +120,7 @@ internal static class ProtocolDocumentValidator
 
         if (effectiveType == typeof(decimal))
         {
-            if (format == DataFormat.Bson)
+            if (format is DataFormat.Bson or DataFormat.MessagePack)
             {
                 RequireString(token, path, IsCanonicalDecimal);
             }
@@ -134,7 +134,15 @@ internal static class ProtocolDocumentValidator
 
         if (effectiveType == typeof(double))
         {
-            RequireNumber(token, path);
+            if (format == DataFormat.MessagePack)
+            {
+                RequireToken(token, JTokenType.Float, path);
+            }
+            else
+            {
+                RequireNumber(token, path);
+            }
+
             var number = token.Value<double>();
             if (double.IsNaN(number) || double.IsInfinity(number))
             {
@@ -167,7 +175,7 @@ internal static class ProtocolDocumentValidator
         {
             if (!properties.ContainsKey(actual.Name))
             {
-                Reject($"{path}.{actual.Name}", "unknown member");
+                Reject(path, "unknown member");
             }
         }
 
@@ -313,7 +321,7 @@ internal static class ProtocolDocumentValidator
         {
             if (!names.Contains(property.Name, StringComparer.Ordinal))
             {
-                Reject($"{path}.{property.Name}", "unknown member");
+                Reject(path, "unknown member");
             }
         }
 
