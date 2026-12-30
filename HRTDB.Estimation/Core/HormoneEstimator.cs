@@ -92,8 +92,10 @@ public static class HormoneEstimator
                 throw new ArgumentException("Each route adjustment requires a compound code.", nameof(request));
             }
 
+            // Validate against the generic route. A rate-specific patch has no absorption step to scale.
             var parameters = parameterSet.EntriesFor(request.Model).Where(entry => entry.Target == request.Target &&
-                entry.CompoundCode == compound && entry.Route == adjustment.Route);
+                entry.CompoundCode == compound && entry.Route == adjustment.Route &&
+                entry.PatchReleaseMcgPerDay is null);
             if (!parameters.Any() || parameters.Any(entry => !adjustment.IsValidFor(entry, request.Model)))
             {
                 throw new ArgumentException("Route adjustments require valid values and a source for a supported compound and route.", nameof(request));

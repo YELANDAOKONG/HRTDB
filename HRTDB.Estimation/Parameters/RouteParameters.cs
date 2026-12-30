@@ -3,7 +3,8 @@ using HRTDB.Estimation.Core;
 
 namespace HRTDB.Estimation.Parameters;
 
-/// <summary>Apparent population priors, not prescribing parameters. Rates are per hour; lag is in hours.</summary>
+/// <summary>Apparent population priors. Rates are per hour and lag is in hours.
+/// For patches, FastRate is the loaded-mass absorption rate. A daily release rate sets it to zero at evaluation.</summary>
 public sealed record RouteParameters(string CompoundCode, EstimationTarget Target, RouteOfAdministration Route,
     double FastFraction, double FastRate, double SlowRate, double HydrolysisRate,
     double EliminationRate, double FastExposure, double SlowExposure, double FastLagHours,

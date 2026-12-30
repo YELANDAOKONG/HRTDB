@@ -273,7 +273,7 @@ public sealed class EstimationTests
     }
 
     [Fact]
-    public void ParameterSets_NamedPatchWithNoRate_KeepsMissingReleaseDiagnostic()
+    public void Patch_BrandAloneCannotSupplyRateOrLoad()
     {
         var product = Product("T");
         product.BrandName = "Androderm";
@@ -350,7 +350,7 @@ public sealed class EstimationTests
         var depot = new RouteAdjustment("EV", IntramuscularInjection, "Synthetic sensitivity test");
 
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
-            { RouteAdjustments = [patch with { AbsorptionRateMultiplier = 2 }] }, []));
+            { RouteAdjustments = [patch with { HydrolysisRateMultiplier = 2 }] }, []));
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
             { RouteAdjustments = [depot with { FastFraction = double.NaN }] }, []));
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request with
@@ -395,8 +395,134 @@ public sealed class EstimationTests
         Assert.Null(applied.ActiveMassMg);
     }
 
+    [Theory]
+    [InlineData("HRTDB", .0035)]
+    [InlineData("Kira", .0035)]
+    [InlineData("Featherline", .0035)]
+    [InlineData("Recorder", .0075)]
+    [InlineData("Transmtf", .0075)]
+    [InlineData("Oyama", .0075)]
+    public void Patch_EstranaUsesSnapshotLoadUntilRemoval(string set, double rate)
+    {
+        var product = BuiltInMedicationCatalog.Find("estrana-0-72-mg")!.CreateMedication(_profileId);
+        var patch = Patch(product, Start);
+        product.PatchReleaseMcgPerDay = 100;
+        var result = HormoneEstimator.Run(Request() with { ParameterSetId = set }, [patch, Removal(patch, Start.AddHours(48))]);
+
+        Assert.Equal(DoseIssue.PatchLoadUsed, Assert.Single(result.DoseDiagnostics).Issue);
+        var applied = Assert.Single(result.AppliedParameters);
+        Assert.Equal(.72, applied.ActiveMassMg);
+        Assert.Null(applied.PatchInputMgPerHour);
+        Assert.Equal(rate, applied.Route.FastRate);
+        Assert.Equal(.72 * Bateman(12, rate, .41) * 1e6 / 140, result.At(Start.AddHours(12)).Exogenous, 9);
+        var end = .72 * Bateman(48, rate, .41) * 1e6 / 140;
+        Assert.Equal(end, result.At(Start.AddHours(48)).Exogenous, 9);
+        Assert.Equal(end * Math.Exp(-.41 * 3), result.At(Start.AddHours(51)).Exogenous, 9);
+    }
+
+    [Theory]
+    [InlineData("HRTDB", .0096, .55, 1.3)]
+    [InlineData("Featherline", .0096, .55, 1.3)]
+    [InlineData("Oyama", .03, .5, 1)]
+    [InlineData("Recorder", .0051, .6, 2)]
+    public void Patch_GenericTestosteroneUsesLoadOrDailyRate(string set, double absorption, double clearance, double volume)
+    {
+        var request = Request(EstimationTarget.Testosterone) with { ParameterSetId = set };
+        var patch = Log(TransdermalPatch, Start);
+        patch.RecordAdministration(new()
+        {
+            Route = TransdermalPatch, Device = new("Testosterone", "T", 10), Unit = MedicationDoseUnit.Patch,
+            Quantity = 1, Administration = new() { Patch = new(PlannedWearHours: 12) },
+        });
+        var load = HormoneEstimator.Run(request, [patch]);
+        Assert.True(load.At(Start.AddHours(14)).UsesPlannedWear);
+        var expected = 10 * Bateman(12, absorption, clearance) * Math.Exp(-2 * clearance) * 1e5 / (70 * volume);
+        Assert.Equal(expected, load.At(Start.AddHours(14)).Exogenous, 9);
+
+        patch.Administration = new() { Patch = new(4000) };
+        var rate = HormoneEstimator.Run(request, [patch, Removal(patch, Start.AddHours(24))]);
+        var applied = Assert.Single(rate.AppliedParameters);
+        Assert.Equal(0, applied.Route.FastRate);
+        Assert.Null(applied.ActiveMassMg);
+        Assert.Empty(rate.DoseDiagnostics);
+        Assert.Equal(4000d / 24000 * (1 - Math.Exp(-12 * clearance)) / clearance * 1e5 / (70 * volume),
+            rate.At(Start.AddHours(12)).Exogenous, 9);
+    }
+
+    [Theory]
+    [InlineData("HRTDB", "Androderm", 4000, 3.5078419552373226)]
+    [InlineData("Recorder", "Androderm", 4000, 3.5078419552373226)]
+    [InlineData("Recorder", "Other", 4000, 1)]
+    [InlineData("HRTDB", "Androderm", 2000, 1)]
+    [InlineData("HRTDB", "Other", 4000, 1)]
+    [InlineData("Oyama", "Androderm", 4000, 1)]
+    public void Patch_BrandSelectsSpecializedExposureOnlyForMatchingRate(string set, string brand, int rate, double exposure)
+    {
+        var product = Product("T");
+        product.BrandName = brand;
+        product.PatchReleaseMcgPerDay = rate;
+        var patch = Patch(product, Start);
+        var request = Request(EstimationTarget.Testosterone) with { ParameterSetId = set };
+        var result = HormoneEstimator.Run(request, [patch]);
+        Assert.Equal(exposure, Assert.Single(result.AppliedParameters).Route.FastExposure);
+        patch.Administration = new() { Patch = new(1000) };
+        Assert.Equal(1, Assert.Single(HormoneEstimator.Run(request, [patch]).AppliedParameters).Route.FastExposure);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Patch_OpenWearIsKnownOnlyThroughCutoff(bool useRate)
+    {
+        var patch = Log(TransdermalPatch, Start);
+        patch.RecordAdministration(new()
+        {
+            Route = TransdermalPatch, Device = new("Estradiol", "E2", .72m), Quantity = 1, Unit = MedicationDoseUnit.Patch,
+            Administration = useRate ? new() { Patch = new(50) } : new(),
+        });
+        var cutoff = Start.AddHours(12);
+        var request = Request() with
+        {
+            AsOf = cutoff, Baseline = 10,
+            RouteAdjustments = [new("E2", TransdermalPatch, "Synthetic") { AbsorptionRateMultiplier = 2 }],
+        };
+        var removal = Removal(patch, Start.AddHours(6));
+        removal.CreatedAt = Start.AddHours(18);
+        var result = HormoneEstimator.Run(request, [patch, removal]);
+        Assert.Contains(result.DoseDiagnostics, d => d.Issue == DoseIssue.PatchWearOpen);
+        Assert.Null(Assert.Single(result.AppliedParameters).PatchWearHours);
+        var expected = useRate ? 50d / 24000 * (1 - Math.Exp(-12 * .41)) / .41 : .72 * Bateman(12, .007, .41);
+        Assert.Equal(expected * 1e6 / 140, result.At(cutoff).Exogenous, 9);
+        Assert.NotNull(result.At(cutoff).Total);
+        Assert.False(result.At(cutoff).UsesPlannedWear);
+        Assert.Null(result.At(cutoff.AddTicks(1)).Total);
+        Assert.True(result.At(cutoff.AddTicks(1)).HasIncompleteHistory);
+        var refreshed = HormoneEstimator.Run(request with { AsOf = removal.CreatedAt }, [patch, removal]);
+        Assert.True(refreshed.At(cutoff).Exogenous < result.At(cutoff).Exogenous);
+        Assert.NotNull(refreshed.At(removal.CreatedAt.AddDays(1)).Total);
+    }
+
     [Fact]
-    public void Patch_MissingLabeledRate_LeavesPartialCurveRatherThanUsingTotalLoad()
+    public void Patch_EstimatedMassDoesNotSupplyAnExactLoad()
+    {
+        var patch = Patch(BuiltInMedicationCatalog.Find("estrana-0-72-mg")!.CreateMedication(_profileId), Start);
+        patch.IsDoseEstimated = true;
+        var result = HormoneEstimator.Run(Request(), [patch]);
+        Assert.Empty(result.AppliedParameters);
+        Assert.Equal(DoseIssue.UnknownOrEstimatedMass, Assert.Single(result.DoseDiagnostics).Issue);
+    }
+
+    [Fact]
+    public void Patch_DuplicateRemovalsDoNotBecomeOpenWear()
+    {
+        var patch = Patch(BuiltInMedicationCatalog.Find("estrana-0-72-mg")!.CreateMedication(_profileId), Start);
+        var result = HormoneEstimator.Run(Request(), [patch, Removal(patch, Start.AddHours(2)), Removal(patch, Start.AddHours(3))]);
+        Assert.Empty(result.AppliedParameters);
+        Assert.Equal(DoseIssue.MissingOrInvalidWearInterval, Assert.Single(result.DoseDiagnostics).Issue);
+    }
+
+    [Fact]
+    public void Patch_NoRateOrLoad_LeavesPartialCurve()
     {
         var patch = Patch(Product("E2"), Start);
         var result = HormoneEstimator.Run(Request() with { Baseline = 23 }, [patch]);

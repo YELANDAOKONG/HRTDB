@@ -17,40 +17,48 @@ internal static class ReferenceParameterSets
     private const string Oyama = "Oyama: src/domain/constants.ts and route modules";
     private const string Featherline = "Featherline: PkSimulation.kt, PkCatalog";
 
+    private const string OyamaPatch = "Oyama ae52f34: constants.ts and patch modules";
+    internal const string FeatherlinePatch = "Featherline 4c92295: PkSimulationCore.kt";
+    internal const double FeatherlineEstradiolPatchRate = .0035;
+
+    internal static RouteParameters FeatherlineTestosteronePatch() =>
+        Route("T", EstimationTarget.Testosterone, TransdermalPatch, .0096, .55, 1, source: FeatherlinePatch, litersPerKg: 1.3);
+
     internal static SublingualTiers KiraHoldTiers { get; } = new(.0075, .03, .06, .1125);
 
     internal static ImmutableArray<ParameterSet> Create(ImmutableArray<RouteParameters> recorderEntries, SublingualTiers standardTiers) =>
     [
         new(new("Recorder", "HRT-Recorder", "HRT-Recorder 6136f48",
-                "E2 and T population PK; labeled patches, TLANDO and AndroGel 1.62%. No SC depot or layered gel."),
+                "E2 and T population PK; patches, TLANDO and AndroGel 1.62%. No SC depot or layered gel."),
             [.. recorderEntries.Select(entry => entry is { CompoundCode: "EC", Route: IntramuscularInjection }
                 ? entry with { RequiresOilVehicle = true } : entry)], standardTiers),
         new(new("Transmtf", "Transmtf HRT Tracker", "Transmtf 8c9abdd",
-                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. No T."),
+                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, patches and named layered gels. No T."),
             [.. VendorAntiandrogens(Transmtf),
                 .. EstradiolDepots(Transmtf, eb: .1092, ev: .0623, ec: .1173, en: .12),
                 EstradiolRoute(Transmtf, "E2", Oral, .32, .03), EstradiolRoute(Transmtf, "EV", Oral, .05, .03),
-                EstradiolRoute(Transmtf, "E2", TransdermalPatch, 0, 1),
+                EstradiolRoute(Transmtf, "E2", TransdermalPatch, .0075, 1),
                 SublingualRoute(Transmtf, "E2", .11, .32),
                 SublingualRoute(Transmtf, "EV", .11, .05, hydrolysis: .07) with { SlowTransitRate = .07 }],
             standardTiers, LayeredGelRoute(Transmtf), NamedGels(Transmtf)),
-        new(new("Kira", "Kira HRT Tracker", "Kira d9967b0",
-                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, labeled patches and named layered gels. E2 volume uses a 45 kg floor with a smooth transition to 48 kg. No T."),
+        new(new("Kira", "Kira HRT Tracker", "Kira d9967b0; patches a7d3fa1",
+                "Oral CPA and BICA, E2 population PK; oil-depot assumptions, patches and named layered gels. E2 volume uses a 45 kg floor with a smooth transition to 48 kg. No T."),
             [.. VendorAntiandrogens(Kira),
                 .. EstradiolDepots(Kira, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Kira, "E2", Oral, .045, .03), EstradiolRoute(Kira, "EV", Oral, .045, .03),
-                EstradiolRoute(Kira, "E2", TransdermalPatch, 0, 1),
+                EstradiolRoute("Kira a7d3fa1: src/pk/vendor/pk.ts", "E2", TransdermalPatch, .0035, 1),
                 SublingualRoute(Kira, "E2", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004),
                 SublingualRoute(Kira, "EV", KiraHoldTiers.Standard, .045, fastElimination: 1.2, recycling: .004)],
             KiraHoldTiers, LayeredGelRoute(Kira), NamedGels(Kira)),
-        new(new("Oyama", "Oyama's HRT Tracker", "Oyama e019def",
+        new(new("Oyama", "Oyama's HRT Tracker", "Oyama e019def; patches ae52f34",
                 "Oral CPA and BICA, E2 and T population priors at reference clearance; no age or allometric clearance, no layered gel."),
             OyamaEntries(), standardTiers),
-        new(new("Featherline", "Featherline", "Featherline 41490a5",
-                "Active E2 runtime priors only. Fixed default sublingual fraction, labeled patches and first-order gel."),
+        new(new("Featherline", "Featherline", "Featherline 41490a5; patches 4c92295",
+                "E2 priors with a fixed sublingual fraction and first-order gel. E2 and T patches."),
             [.. EstradiolDepots(Featherline, eb: .078, ev: .078, ec: .078, en: .078),
                 EstradiolRoute(Featherline, "E2", Oral, .045, .03), EstradiolRoute(Featherline, "EV", Oral, .045, .03),
-                EstradiolRoute(Featherline, "E2", TransdermalPatch, 0, 1),
+                EstradiolRoute(FeatherlinePatch, "E2", TransdermalPatch, FeatherlineEstradiolPatchRate, 1),
+                FeatherlineTestosteronePatch(),
                 EstradiolRoute(Featherline, "E2", TransdermalGel, .04, .06),
                 SublingualRoute(Featherline, "E2", .08, .045, fastElimination: 1.2, recycling: .004),
                 SublingualRoute(Featherline, "EV", .08, .045, fastElimination: 1.2, recycling: .004)]),
@@ -119,13 +127,12 @@ internal static class ReferenceParameterSets
             EstradiolRoute(Oyama, "E2", Oral, .32, .03) with { HydrolysisRate = estroneTransit },
             EstradiolRoute(Oyama, "EV", Oral, .05, .03),
             EstradiolRoute(Oyama, "E2", TransdermalGel, .0193, .05),
-            EstradiolRoute(Oyama, "E2", TransdermalPatch, 0, 1),
+            EstradiolRoute(OyamaPatch, "E2", TransdermalPatch, .0075, 1),
             SublingualRoute(Oyama, "E2", .11, .32, fastElimination: 1.2) with { SlowTransitRate = estroneTransit },
             SublingualRoute(Oyama, "EV", .11, .05, hydrolysis: .07),
             Route("T", EstimationTarget.Testosterone, TransdermalGel, .05, .5, .1, source: Oyama, litersPerKg: 1)
                 with { BrandName = "AndroGel", StrengthMg = 10m, StrengthUnit = MedicationDoseUnit.Gram },
-            Route("T", EstimationTarget.Testosterone, TransdermalPatch, 0, .5, 1, source: Oyama, litersPerKg: 1)
-                with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 },
+            Route("T", EstimationTarget.Testosterone, TransdermalPatch, .03, .5, 1, source: OyamaPatch, litersPerKg: 1),
         ];
     }
 

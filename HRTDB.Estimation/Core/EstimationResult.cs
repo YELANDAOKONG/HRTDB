@@ -31,7 +31,7 @@ public sealed class EstimationResult
 
     public EstimationRequest Request { get; }
     public LabUnit Unit { get; }
-    public string ModelVersion => "1.4.0";
+    public string ModelVersion => "1.5.0";
     public ParameterSetInfo ParameterSet { get; }
     public string CalibrationVersion => "1.2.0";
     public CalibrationStatus CalibrationStatus { get; }

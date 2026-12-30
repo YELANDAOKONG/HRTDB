@@ -6,7 +6,8 @@ namespace HRTDB.Estimation.Modeling;
 
 // Sources: HRT-Recorder PKcore.swift (route input and superposition); see REFERENCES.md.
 internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameters Parameters, double Amount,
-    double? WearHours = null, GelApplication? Gel = null, RouteAdjustment? Adjustment = null, double TopicalExposure = 1)
+    double? WearHours = null, GelApplication? Gel = null, RouteAdjustment? Adjustment = null, double TopicalExposure = 1,
+    bool OpenWear = false)
 {
     private double ExposureMultiplier => (Adjustment?.ExposureMultiplier ?? 1) * TopicalExposure;
 
@@ -14,8 +15,9 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
     {
         var rateScale = RateScale(depotAbsorption);
         var effective = Parameters with { FastRate = Parameters.FastRate * rateScale, SlowRate = Parameters.SlowRate * rateScale };
-        return new(LogId, At, effective, ActiveMassMg: WearHours is null ? Amount : null,
-            PatchInputMgPerHour: WearHours is not null ? Amount : null, PatchWearHours: WearHours,
+        var constantInput = WearHours.HasValue && effective.FastRate == 0;
+        return new(LogId, At, effective, ActiveMassMg: constantInput ? null : Amount,
+            PatchInputMgPerHour: constantInput ? Amount : null, PatchWearHours: OpenWear ? null : WearHours,
             Gel: Gel?.Parameters, ExposureMultiplier: ExposureMultiplier, AdjustmentSource: Adjustment?.Source);
     }
 
@@ -32,7 +34,7 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
         var swallowedExposure = p.FastFraction < 1 ? p.SwallowedRecyclingExposure : 0;
         var amount = Gel is { } gel ? Amount * gel.FractionAt(hours, p.EliminationRate)
             : WearHours is { } wear
-            ? Amount * p.FastExposure * Kinetics.Infusion(hours, wear, p.EliminationRate)
+            ? Amount * p.FastExposure * Kinetics.Patch(hours, wear, p.FastRate, p.EliminationRate)
             : Amount * (p.FastFraction * p.FastExposure * Kinetics.Chain(hours - p.FastLagHours,
                 p.FastRate * rateScale, p.HydrolysisRate, p.FastEliminationRate ?? p.EliminationRate)
                 + ((1 - p.FastFraction) * p.SlowExposure + swallowedExposure) * Kinetics.Chain(hours,

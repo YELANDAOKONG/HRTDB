@@ -37,9 +37,12 @@ public static class ParameterCatalog
         Route("E2", EstimationTarget.Estradiol, TransdermalGel, .022, .41, .06),
         Route("T", EstimationTarget.Testosterone, TransdermalGel, .05534590723252352, .6, .22613930825011333)
             with { BrandName = "AndroGel", StrengthMg = 16.2m, StrengthUnit = MedicationDoseUnit.Gram },
-        Route("E2", EstimationTarget.Estradiol, TransdermalPatch, 0, .41, 1),
+        Route("E2", EstimationTarget.Estradiol, TransdermalPatch, .0075, .41, 1),
+        // Match the labeled product before the generic testosterone route.
         Route("T", EstimationTarget.Testosterone, TransdermalPatch, 0, .6, 3.5078419552373226)
-            with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 }
+            with { BrandName = "Androderm", PatchReleaseMcgPerDay = 4000 },
+        Route("T", EstimationTarget.Testosterone, TransdermalPatch, .0051, .6, 1,
+            source: Recorder + "; HRTDB unit exposure for generic patches")
     ];
 
     /// <summary>Route priors for the default HRTDB set.</summary>
@@ -47,6 +50,13 @@ public static class ParameterCatalog
     [
         .. _recorderEntries.Select(entry => entry switch
         {
+            { CompoundCode: "E2", Route: TransdermalPatch } => entry with
+            {
+                FastRate = ReferenceParameterSets.FeatherlineEstradiolPatchRate,
+                Source = ReferenceParameterSets.FeatherlinePatch,
+            },
+            { CompoundCode: "T", Route: TransdermalPatch, BrandName: null } =>
+                ReferenceParameterSets.FeatherlineTestosteronePatch(),
             { CompoundCode: "EV", Route: Oral } => entry with
             {
                 HydrolysisRate = .07,
@@ -79,8 +89,8 @@ public static class ParameterCatalog
 
     private static readonly ImmutableArray<ParameterSet> _sets =
     [
-        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def; Kira d9967b0",
-                "Mixed population priors with Kira hold tiers for sublingual E2; existing preparation restrictions."),
+        new(new(DefaultId, "HRTDB baseline", "Recorder 6136f48; Transmtf 8c9abdd; Oyama e019def; Kira d9967b0; Featherline 4c92295",
+                "Mixed population priors with Kira hold tiers for sublingual E2; Featherline patch priors and a dedicated Androderm 4 mg/day entry."),
             Entries, StandardTiers, LayeredGelRoute("Transmtf: pk.ts, CorePK and GEL_PRODUCTS"), LayeredGels),
         .. ReferenceParameterSets.Create(_recorderEntries, StandardTiers),
     ];

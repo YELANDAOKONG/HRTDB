@@ -16,7 +16,7 @@ internal static class Kinetics
             : absorption * hydrolysis * SecondDifference(absorption, hydrolysis, elimination, hours);
     }
 
-    internal static double Infusion(double hours, double wearHours, double elimination)
+    internal static double Patch(double hours, double wearHours, double absorption, double elimination)
     {
         if (hours <= 0)
         {
@@ -24,7 +24,11 @@ internal static class Kinetics
         }
 
         var delivered = Math.Min(hours, wearHours);
-        return -double.ExpM1(-elimination * delivered) / elimination * Math.Exp(-elimination * (hours - delivered));
+        // Removal stops both labeled delivery and absorption from the remaining load.
+        var input = absorption == 0
+            ? -double.ExpM1(-elimination * delivered) / elimination
+            : Chain(delivered, absorption, 0, elimination);
+        return input * Math.Exp(-elimination * (hours - delivered));
     }
 
     internal static double IntegratedExponential(double a, double b, double hours)

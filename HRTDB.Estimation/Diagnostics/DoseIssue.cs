@@ -23,5 +23,7 @@ public enum DoseIssue
     UnrecognizedVehicle,
     UnrecognizedApplicationSite,
     UnmodeledTopicalProduct,
-    AssumedOilVehicle
+    AssumedOilVehicle,
+    PatchLoadUsed,
+    PatchWearOpen
 }

@@ -12,7 +12,7 @@ using static HRTDB.Domain.Enums.MedicationEventType;
 namespace HRTDB.Estimation.Modeling;
 
 // Sources: Kira src/engine/registry.ts (coverage reporting), Featherline PkE2ForwardModel.kt
-// (per-event contribution), and HRT-Recorder PKcore.swift (label release rather than load).
+// (per-event contribution), and HRT-Recorder PKcore.swift (release rate and loaded mass).
 internal sealed class DoseHistory
 {
     private readonly List<ModeledDose> _doses = [];
@@ -24,6 +24,7 @@ internal sealed class DoseHistory
     private readonly IReadOnlyDictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> _adjustments;
     private ExposureGap? _firstGap;
     private DateTimeOffset? _firstAssumedWear;
+    private DateTimeOffset? _openWearCutoff;
     private bool _hasUnverifiableHistory;
 
     public DoseHistory(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs, ParameterSet parameterSet,
@@ -141,7 +142,8 @@ internal sealed class DoseHistory
     public ImmutableArray<AppliedDoseParameters> GetAppliedParameters(double depotAbsorption) =>
         [.. _doses.Select(dose => dose.GetAppliedParameters(depotAbsorption))];
 
-    public bool IsIncompleteAt(DateTimeOffset at) => _hasUnverifiableHistory || _firstGap?.Affects(at) == true;
+    public bool IsIncompleteAt(DateTimeOffset at) =>
+        _hasUnverifiableHistory || _firstGap?.Affects(at) == true || at > _openWearCutoff;
 
     public bool UsesPlannedWearAt(DateTimeOffset at) => _firstAssumedWear <= at;
 
@@ -202,8 +204,9 @@ internal sealed class DoseHistory
         var parameters = _routes[(code, log.Route)].FirstOrDefault(entry =>
             (entry.BrandName is null || MatchesBrand(snapshot, entry.BrandName)) &&
             (entry.StrengthMg is null || MatchesStrength(snapshot, code, entry.StrengthUnit, entry.StrengthMg.Value)) &&
-            (entry.PatchReleaseMcgPerDay is null || snapshot.PatchReleaseMcgPerDay is not > 0 ||
-                snapshot.PatchReleaseMcgPerDay == entry.PatchReleaseMcgPerDay));
+            (entry.PatchReleaseMcgPerDay is not { } required ||
+                snapshot.PatchReleaseMcgPerDay == required &&
+                (log.Administration.Patch?.ReleaseMcgPerDay ?? required) == required));
         if (parameters is null ||
             log.EventType != (log.Route == RouteOfAdministration.TransdermalPatch ? PatchApplied : Administration))
         {
@@ -226,7 +229,7 @@ internal sealed class DoseHistory
         }
         if (log.EventType == PatchApplied)
         {
-            AddPatch(log, at, parameters, removals, cutoff, adjustment);
+            AddPatch(log, at, parameters, ingredient.ActiveEquivalentMg, removals, cutoff, adjustment);
             return;
         }
 
@@ -370,26 +373,35 @@ internal sealed class DoseHistory
         _doses.Add(new(log.Id, at, route, mass, Gel: gel, Adjustment: adjustment, TopicalExposure: exposure));
     }
 
-    private void AddPatch(MedicationLog log, DateTimeOffset at, RouteParameters parameters,
+    private void AddPatch(MedicationLog log, DateTimeOffset at, RouteParameters parameters, decimal? loadMg,
         IEnumerable<MedicationLog> removals, DateTimeOffset cutoff, RouteAdjustment? adjustment)
     {
         var code = parameters.CompoundCode;
         var labeledRelease = log.Snapshot!.PatchReleaseMcgPerDay;
         var release = log.Administration.Patch?.ReleaseMcgPerDay ?? labeledRelease;
-        if (release is not > 0)
+        double amount;
+        if (release is > 0)
+        {
+            amount = (double)release.Value / 24_000;
+            parameters = parameters with { FastRate = 0 };
+        }
+        else if (release is null && loadMg is > 0 && parameters.FastRate > 0)
+        {
+            if (log.IsDoseUnknown || log.IsDoseEstimated)
+            {
+                RecordGap(log, DoseIssue.UnknownOrEstimatedMass, code);
+                return;
+            }
+            amount = (double)loadMg.Value;
+        }
+        else
         {
             RecordGap(log, DoseIssue.MissingReleaseRate, code);
             return;
         }
 
-        if (parameters.PatchReleaseMcgPerDay is { } required && (labeledRelease != required || release != required))
-        {
-            RecordGap(log, DoseIssue.UnsupportedPreparationOrRoute, code);
-            return;
-        }
-
         var ends = removals.Where(end => end.Status == MedicationStatus.Completed || HasUnverifiableVersion(end, cutoff)).ToArray();
-        double wear;
+        double? wear;
         if (ends.Length == 1 && !HasUnverifiableVersion(ends[0], cutoff) && !ends[0].IsTimestampEstimated &&
             ends[0].MedicationId == log.MedicationId && ends[0].Route == log.Route && At(ends[0]) is { } endAt && endAt > at)
         {
@@ -404,13 +416,24 @@ internal sealed class DoseHistory
                 _firstAssumedWear = at;
             }
         }
+        else if (ends.Length == 0 && log.Administration.Patch?.PlannedWearHours is null)
+        {
+            wear = null;
+            _openWearCutoff = cutoff;
+            _diagnostics.Add(new(log.Id, DoseIssue.PatchWearOpen, code));
+        }
         else
         {
             RecordGap(log, DoseIssue.MissingOrInvalidWearInterval, code);
             return;
         }
 
-        _doses.Add(new(log.Id, at, parameters, (double)release.Value / 24_000, wear, Adjustment: adjustment));
+        if (release is null)
+        {
+            _diagnostics.Add(new(log.Id, DoseIssue.PatchLoadUsed, code));
+        }
+        _doses.Add(new(log.Id, at, parameters, amount, wear ?? (cutoff - at).TotalHours,
+            Adjustment: adjustment, OpenWear: wear is null));
     }
 
     private void RecordGap(MedicationLog log, DoseIssue issue, string? code = null)
