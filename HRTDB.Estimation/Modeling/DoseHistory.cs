@@ -365,6 +365,12 @@ internal sealed class DoseHistory
                 _diagnostics.Add(new(log.Id, DoseIssue.UnmodeledTopicalProduct, route.CompoundCode));
             }
         }
+        if (_parameterSet.Info.Id == "Oyama" && route.CompoundCode == "E2" && site == BodyRegion.Scrotum)
+        {
+            // Oyama's e2_gel_scrotal is 0.25 versus 0.05 for arm and thigh.
+            siteFactor = 1;
+            exposure = 5;
+        }
         if (site != null && siteFactor == 0)
         {
             _diagnostics.Add(new(log.Id, DoseIssue.UnrecognizedApplicationSite, route.CompoundCode));
@@ -384,7 +390,7 @@ internal sealed class DoseHistory
                 return;
             }
 
-            _doses.Add(new(log.Id, at, route, mass, Adjustment: adjustment));
+            _doses.Add(new(log.Id, at, route, mass, Adjustment: adjustment, TopicalExposure: exposure));
             return;
         }
 

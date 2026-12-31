@@ -1274,6 +1274,21 @@ public sealed class EstimationTests
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request, [dose]));
     }
 
+    [Fact]
+    public void OyamaGel_UsesScrotalExposure()
+    {
+        var dose = Direct(TransdermalGel, "E2", 1.5m);
+        var request = Request() with { ParameterSetId = "Oyama" };
+        dose.Administration = new() { Site = new(BodyRegion.Thigh) };
+        var thigh = HormoneEstimator.Run(request, [dose]);
+        dose.Administration = new() { Site = new(BodyRegion.Scrotum) };
+        var scrotal = HormoneEstimator.Run(request, [dose]);
+        var at = Start.AddHours(24);
+        Assert.True(thigh.At(at).Exogenous > 0);
+        Assert.Equal(5 * thigh.At(at).Exogenous, scrotal.At(at).Exogenous, 8);
+        Assert.DoesNotContain(scrotal.DoseDiagnostics, d => d.Issue == DoseIssue.UnrecognizedApplicationSite);
+    }
+
     [Theory]
     [InlineData("Kira")]
     [InlineData("Transmtf")]
