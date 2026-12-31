@@ -144,6 +144,43 @@ public sealed class HrtDbDataTests
     [InlineData(DataFormat.Yaml)]
     [InlineData(DataFormat.Bson)]
     [InlineData(DataFormat.MessagePack)]
+    public void CalibrationPreferences_PreserveChoiceNamesAndScalarValues(DataFormat format)
+    {
+        var profile = new Profile();
+        var marker = new LabMarker { ProfileId = profile.Id, Code = "E2", DisplayName = "Estradiol" };
+        var preference = new EstimationPreference
+        {
+            ProfileId = profile.Id, TargetId = "Estradiol", AlgorithmId = "DualDepot", MarkerId = marker.Id,
+            ParameterSetId = "HRTDB", CalibrationMethodId = "Mcmc",
+            Settings =
+            [
+                new() { Name = "Baseline", DecimalValue = 12.5m, Unit = "pg/mL" },
+                new() { Name = "Parameters", TextValue = "AmplitudeClearance" },
+                new() { Name = "History", TextValue = "Forward" },
+                new() { Name = "Routes", TextValue = "Independent" },
+                new() { Name = "Fallback", TextValue = "Population" },
+                new() { Name = "Mcmc.Seed", DecimalValue = 0 },
+                new() { Name = "Mcmc.ProposalSd", DecimalValue = .125m },
+                new() { Name = "CpaInteraction.ApplyCpaInhibitionToEstradiol", BooleanValue = false },
+                new() { Name = "CpaInteraction.HalfMaxNgPerMl", DecimalValue = 50, Unit = "ng/mL" },
+            ],
+        };
+        var snapshot = new DataSnapshot
+        {
+            Profiles = [profile], LabMarkers = [marker], EstimationPreferences = [preference],
+        };
+        var result = HrtDbData.Import(HrtDbData.Export(snapshot, format), format);
+        var stored = Assert.Single(result.EstimationPreferences);
+        Assert.Equal(marker.Id, stored.MarkerId);
+        Assert.Equal(preference.CalibrationMethodId, stored.CalibrationMethodId);
+        Assert.Equal(preference.Settings.OrderBy(s => s.Name), stored.Settings.OrderBy(s => s.Name));
+    }
+
+    [Theory]
+    [InlineData(DataFormat.Json)]
+    [InlineData(DataFormat.Yaml)]
+    [InlineData(DataFormat.Bson)]
+    [InlineData(DataFormat.MessagePack)]
     public void ExternalEstimates_PreserveTypedSettingsAndCheckReferences(DataFormat format)
     {
         var profile = new Profile();

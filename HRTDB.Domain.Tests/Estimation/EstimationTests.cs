@@ -1543,6 +1543,16 @@ public sealed class EstimationTests
         Assert.Equal(3, result.Calibration.Estimates.Length);
         Assert.Contains(result.Calibration.Estimates, p => p.Parameter == "Clearance" && p.Multiplier != 1);
         Assert.Equal(40, result.Request.CalibrationOptions.Mipd.Iterations);
+        preference.Settings.Add(new() { Name = "CpaInteraction.ApplyCpaInhibitionToEstradiol", BooleanValue = true });
+        preference.Settings.Add(new() { Name = "CpaInteraction.HalfMaxNgPerMl", DecimalValue = 25, Unit = "ng/mL" });
+        var configured = HormoneEstimator.Engine.Run(preference, input);
+        var cpa = HormoneEstimator.Run(Request(EstimationTarget.CyproteroneAcetate) with
+            { AsOf = input.AsOf, LabMarkerId = null }, [Direct(Oral, "CPA", 10)]);
+        var at = Start.AddHours(24);
+        var level = cpa.At(at).Exogenous;
+        Assert.Equal(result.At(at), configured.At(at));
+        Assert.Equal(result.At(at).Exogenous / (1 - .2 * level / (25 + level)),
+            configured.WithCpaAt(cpa, at).Estradiol.Exogenous, 8);
         preference.Settings.Add(new() { Name = "History", TextValue = "Unknown" });
         Assert.Throws<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
     }

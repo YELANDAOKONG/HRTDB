@@ -18,6 +18,7 @@ public sealed record EstimationRequest(Guid ProfileId, EstimationTarget Target, 
     public double? AlbuminGPerDl { get; init; }
     public string ParameterSetId { get; init; } = ParameterCatalog.DefaultId;
     public ImmutableArray<RouteAdjustment> RouteAdjustments { get; init; } = [];
+    public CpaInteractionOptions CpaInteraction { get; init; } = new();
     public CalibrationOptions CalibrationOptions { get; init; } = new();
 
     /// <summary>Limit delivery to AsOf for patches without a known removal or planned duration. The default projects ongoing wear.</summary>

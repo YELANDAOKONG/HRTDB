@@ -160,6 +160,81 @@ The tables below define the wire schema. `Name: Type` is a required member and `
 - `Values` is nonempty. Either omit `At` on every cell for one timeless frame or supply it on every cell for a time series. Group cells by UTC instant. In each frame, supply exactly one decimal value at each zero-based `(Row, Column)` coordinate within the declared dimensions. Preserve coordinates even when values repeat or equal zero.
 - Parameters and observations document a fit. The built-in concentration estimator applies active route adjustments and recalibrates according to the preference. It does not interpret historical parameters as overrides.
 
+#### Built-in calibration 2.0.0
+
+This is an execution vocabulary for the existing `EstimationPreference` record. Both protocol versions remain unchanged. Preserve unfamiliar method IDs, setting names and scalar values during exchange. A client lacking the requested method or settings must decline execution instead of substituting defaults. Do not expand omitted settings on import. Dots in names are literal characters. The same scalar rules apply in all four formats.
+
+For E2 or total testosterone calibration supply the matching total-hormone `MarkerId` and a nonnegative `Baseline`. Keep the PK model in `AlgorithmId` and the population priors in `ParameterSetId`. Specify `CalibrationMethodId` explicitly, including `None` for disabled calibration. CPA and BICA runs require `None`, no marker and absent or zero baseline.
+
+| CalibrationMethodId | Supported choices |
+| --- | --- |
+| `None` | No fit. Use default Parameters and Routes. |
+| `Amplitude`, `AmplitudeAndAbsorption` | Shared profile fits with parameters selected by the ID. Omit Parameters or leave it at its default. |
+| `Profile` | Shared routes with Amplitude or AmplitudeAbsorption |
+| `Mipd`, `Ekf`, `FullBayes`, `Mcmc` | All parameter and route choices |
+| `HybridMipd` | Requires an amplitude component |
+| `OuKalman` | Amplitude only |
+
+Use `TextValue` without a unit for these case-sensitive choices. The first value in each row is the default.
+
+| Name | Values |
+| --- | --- |
+| `Parameters` | `Amplitude`, `AmplitudeClearance`, `AmplitudeAbsorption`, `All`, `Clearance`, `Absorption`, `ClearanceAbsorption` |
+| `History` | `Retrospective`, `Forward` |
+| `Routes` | `Shared`, `Isolated`, `Independent` |
+| `Fallback` | `Amplitude`, `Population`, `Reject` |
+
+Forward refits use only eligible results available by each instant, including issue, creation, update and review times. Retrospective uses the final fit. Independent jointly estimates route effects. Isolated requires a dominant modeled route. Absorption applies to injection depots. Fallback controls insufficient evidence or failed posterior diagnostics. See [estimator behavior](../Documents/Calibration.md).
+
+Use `DecimalValue` for all numbers, including integers. Omit `Unit` or supply the exact unit shown. Unmarked numeric controls accept omitted units or `1`. Bounds are inclusive unless stated otherwise.
+
+| Name | Default | Constraint |
+| --- | --- | --- |
+| `Baseline` | absent | ≥ 0, E2 `pg/mL`, T `ng/dL`, CPA and BICA `ng/mL` |
+| `Shbg`, `Albumin` | absent | T only, ≥ 0, respectively `nmol/L` and `g/dL` |
+| `MaximumAmplitudeFold` | 20 | 1.01–100 |
+| `MaximumAbsorptionFold`, `MaximumClearanceFold` | 4 | 1.01–20 |
+| `LogResidualScale` | 0.30 | 0.01–2 |
+| `MinimumDrugContribution` | E2 1, T 5 | > 0, same unit as Baseline |
+| `SampleClusterHours` | 6 | Positive duration in `h` fitting at least one 100 ns tick and at most Int64.MaxValue ticks |
+| `MinimumAbsorptionClusters` | 3 | Integer 3–2147483647 |
+| `MinimumClusters` | 3 | Integer 2–100 |
+| `IsolationFraction` | 0.95 | 0.51–1 |
+| `PriorLogSd` | 0.5 | 0.001–5 |
+| `CredibleMass` | 0.95 | 0.5–0.999 |
+| `Mipd.Iterations`, `HybridMipd.Iterations` | 32 | Integer 1–200 |
+| `HybridMipd.MemoryDays`, `OuKalman.MemoryDays` | 60 | 0.01–10000 |
+| `Ekf.ProcessSdPerDay` | 0.02 | 0–1 |
+| `FullBayes.Draws`, `Mcmc.Draws` | 2048, 2000 respectively | Integer 64–100000 |
+| `FullBayes.Seed`, `Mcmc.Seed` | 42 | Integer 0–2147483647 |
+| `FullBayes.DriftSdPerYear` | 0.1 | 0–2 |
+| `Mcmc.Warmup` | 500 | Integer 0–50000 |
+| `Mcmc.ProposalSd` | 0.12 | 0.001–2 |
+| `Mcmc.MaxEvaluations` | 100000 | Integer 128–500000 |
+
+Mcmc requires a budget of at least `2 × runs × (1 + Warmup + Draws)` for two chains. Count one retrospective run or one per distinct eligible result availability instant in Forward mode. A seed alone does not guarantee identical draws across runtimes.
+
+Store optional paired post-processing on the Estradiol preference. `CpaInteraction.ApplyEstradiolAmplitudeToCpa` and `CpaInteraction.ApplyCpaInhibitionToEstradiol` use `BooleanValue`, default false, without units. Transfer requires Shared routes. `CpaInteraction.MaximumInhibition` defaults to 0.20 in [0, 1), `CpaInteraction.HalfMaxNgPerMl` to 50 in `ng/mL` (> 0), and `CpaInteraction.HillExponent` to 1 in (0, 10]. These three use DecimalValue. Apply only when evaluating a matched E2 and CPA pair for the same profile and cutoff. Single-target estimates remain unchanged.
+
+Example JSON fragment for an E2 preference with a matching marker, showing only the calibration fields.
+
+```json
+{
+  "CalibrationMethodId": "Mcmc",
+  "Settings": [
+    { "Name": "Baseline", "DecimalValue": 12.5, "Unit": "pg/mL" },
+    { "Name": "Parameters", "TextValue": "AmplitudeClearance" },
+    { "Name": "History", "TextValue": "Forward" },
+    { "Name": "Routes", "TextValue": "Independent" },
+    { "Name": "Fallback", "TextValue": "Population" },
+    { "Name": "Mcmc.Seed", "DecimalValue": 0 },
+    { "Name": "Mcmc.ProposalSd", "DecimalValue": 0.125 },
+    { "Name": "CpaInteraction.ApplyCpaInhibitionToEstradiol", "BooleanValue": false },
+    { "Name": "CpaInteraction.HalfMaxNgPerMl", "DecimalValue": 50, "Unit": "ng/mL" }
+  ]
+}
+```
+
 ### Open identifiers and administration details
 
 `BodyRegion`, `PreparationForm`, `VehicleType` and `TopicalProduct` are separate open identifier types. Each is a mapping with one required case-sensitive, nonblank `Value` string without surrounding whitespace. Preserve unfamiliar values exactly. For example, an application site may be encoded as `{"Region":{"Value":"UpperArm"},"Side":"Left"}`. Display names and descriptions are independent of identifier values.

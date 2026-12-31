@@ -83,6 +83,9 @@ public sealed class EstimationResult
         return 28.84 * (b >= 0 ? 2 * total / (root + b) : (root - b) / (2 * a));
     }
 
+    public (ConcentrationEstimate Estradiol, ConcentrationEstimate Cpa) WithCpaAt(EstimationResult cpa, DateTimeOffset at) =>
+        WithCpaAt(cpa, at, Request.CpaInteraction);
+
     /// <summary>Apply optional interactions to a matched pair without changing the source runs or fitting CPA.</summary>
     public (ConcentrationEstimate Estradiol, ConcentrationEstimate Cpa) WithCpaAt(
         EstimationResult cpa, DateTimeOffset at, CpaInteractionOptions options)

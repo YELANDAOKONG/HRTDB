@@ -42,6 +42,12 @@ public static class HormoneEstimator
             throw new ArgumentException("Calibration options contain invalid bounds or evidence limits.", nameof(request));
         }
 
+        if (request.CpaInteraction is not { IsValid: true } interaction ||
+            (request.Target != EstimationTarget.Estradiol && interaction != new CpaInteractionOptions()) ||
+            (interaction.ApplyEstradiolAmplitudeToCpa && request.CalibrationOptions.Routes != RouteStrategy.Shared))
+        {
+            throw new ArgumentException("CPA interaction settings require an E2 request and shared amplitude for transfer.");
+        }
         var parameterSet = ParameterCatalog.Find(request.ParameterSetId)
             ?? throw new ArgumentException("Provide a registered parameter set ID.", nameof(request));
         if (request.Target is EstimationTarget.CyproteroneAcetate or EstimationTarget.Bicalutamide &&

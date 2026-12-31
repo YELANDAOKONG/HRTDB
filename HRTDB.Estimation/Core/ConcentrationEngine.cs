@@ -30,6 +30,7 @@ internal static class ConcentrationEngine
             LimitOpenPatchWearToCutoff = input.LimitOpenPatchWearToCutoff,
         };
         var options = request.CalibrationOptions;
+        var interaction = request.CpaInteraction;
         foreach (var setting in preference.Settings)
         {
             switch (setting.Name)
@@ -57,6 +58,21 @@ internal static class ConcentrationEngine
                     }
                     options = options with { MinimumAbsorptionClusters = (int)count };
                     break;
+                case "CpaInteraction.ApplyEstradiolAmplitudeToCpa":
+                    interaction = interaction with { ApplyEstradiolAmplitudeToCpa = Flag(setting) };
+                    break;
+                case "CpaInteraction.ApplyCpaInhibitionToEstradiol":
+                    interaction = interaction with { ApplyCpaInhibitionToEstradiol = Flag(setting) };
+                    break;
+                case "CpaInteraction.MaximumInhibition":
+                    interaction = interaction with { MaximumInhibition = Number(setting) };
+                    break;
+                case "CpaInteraction.HalfMaxNgPerMl":
+                    interaction = interaction with { HalfMaxNgPerMl = Number(setting, "ng/mL") };
+                    break;
+                case "CpaInteraction.HillExponent":
+                    interaction = interaction with { HillExponent = Number(setting) };
+                    break;
                 case "History": options = options with { History = Choice<CalibrationHistory>(setting) }; break;
                 case "Routes": options = options with { Routes = Choice<RouteStrategy>(setting) }; break;
                 case "Fallback": options = options with { Fallback = Choice<FitFallback>(setting) }; break;
@@ -82,7 +98,8 @@ internal static class ConcentrationEngine
                 default: throw new ArgumentException($"Unknown setting {setting.Name}.");
             }
         }
-        return HormoneEstimator.Run(request with { CalibrationOptions = options }, input.MedicationLogs, input.LabReports, input.CancellationToken);
+        return HormoneEstimator.Run(request with { CalibrationOptions = options, CpaInteraction = interaction },
+            input.MedicationLogs, input.LabReports, input.CancellationToken);
     }
 
     private static RouteAdjustment Adjustment(PkRouteAdjustment row)
@@ -105,6 +122,9 @@ internal static class ConcentrationEngine
         }
         return adjustment;
     }
+
+    private static bool Flag(EstimationSetting setting) =>
+        setting.Unit is null && setting.BooleanValue is { } flag ? flag : throw new ArgumentException("Expected a Boolean.");
 
     private static T Choice<T>(EstimationSetting setting) where T : struct, Enum =>
         setting.Unit is null && setting.TextValue is { } id ? Parse<T>(id) : throw new ArgumentException("Expected a named choice.");
