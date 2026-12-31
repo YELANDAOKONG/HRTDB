@@ -64,7 +64,7 @@ internal static class LabEvidence
             return Exclude(LabDisposition.UnknownCollectionTime);
         }
 
-        if (issued is null || issued < collected)
+        if (issued < collected)
         {
             return Exclude(LabDisposition.UnknownOrInvalidReportTime);
         }
@@ -133,8 +133,8 @@ internal static class LabEvidence
         }
         return new(item.Id, collected, LabDisposition.Used, value)
         {
-            AvailableAt = new[] { issued.Value, report.CreatedAt, report.UpdatedAt, item.CreatedAt,
-                item.UpdatedAt, item.ReviewedAt ?? issued.Value }.Max()
+            AvailableAt = new[] { issued ?? collected.Value, report.CreatedAt, report.UpdatedAt, item.CreatedAt,
+                item.UpdatedAt, item.ReviewedAt ?? collected.Value }.Max()
         };
     }
 

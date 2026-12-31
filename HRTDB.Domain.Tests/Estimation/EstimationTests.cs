@@ -993,6 +993,8 @@ public sealed class EstimationTests
         dateOnly.CollectionTime = null;
         var unissued = Report(collected, issued, 200);
         unissued.ReportTime = null;
+        var invalid = Report(collected, issued, 200);
+        invalid.ReportTime = TimeOnly.FromDateTime(collected.AddHours(-1).UtcDateTime);
         var excluded = Report(collected, issued, 200);
         excluded.Items[0].CalibrationReview = CalibrationReview.Excluded;
         var saliva = Report(collected, issued, 200);
@@ -1002,12 +1004,17 @@ public sealed class EstimationTests
         var request = Request() with { Calibration = CalibrationMethod.Amplitude, Baseline = 10 };
 
         var result = HormoneEstimator.Run(request, [Direct(IntramuscularInjection, "EV", 5)],
-            [censored, dateOnly, unissued, excluded, saliva, mismatched]);
+            [censored, dateOnly, unissued, invalid, excluded, saliva, mismatched]);
 
-        Assert.Equal(CalibrationStatus.NoInformativeSamples, result.CalibrationStatus);
+        Assert.Equal(CalibrationStatus.AmplitudeFitted, result.CalibrationStatus);
+        var used = Assert.Single(result.LabDiagnostics, sample => sample.Disposition == LabDisposition.Used);
+        Assert.Equal(unissued.Items[0].Id, used.ItemId);
+        Assert.Equal(issued, used.AvailableAt);
+        Assert.Equal(200, result.At(collected).Total!.Value, 4);
+        Assert.Null(unissued.ReportTime);
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == censored.Items[0].Id && sample.Disposition == LabDisposition.NonQuantitativeResult);
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == dateOnly.Items[0].Id && sample.Disposition == LabDisposition.UnknownCollectionTime);
-        Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == unissued.Items[0].Id && sample.Disposition == LabDisposition.UnknownOrInvalidReportTime);
+        Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == invalid.Items[0].Id && sample.Disposition == LabDisposition.UnknownOrInvalidReportTime);
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == excluded.Items[0].Id && sample.Disposition == LabDisposition.ExcludedByReview);
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == saliva.Items[0].Id && sample.Disposition == LabDisposition.UnsupportedSpecimen);
         Assert.Contains(result.LabDiagnostics, sample => sample.ItemId == mismatched.Items[0].Id && sample.Disposition == LabDisposition.MismatchedReport);
