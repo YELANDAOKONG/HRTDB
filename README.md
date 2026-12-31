@@ -143,7 +143,7 @@ var result = HormoneEstimator.Engine.Run(preference, input, selectedRevision);
 
 Register a dictionary of algorithm IDs and functions with `EstimationEngine` to define a family of estimators with your own input and output types. The engine validates the preference and selected revision before dispatch. Algorithms interpret their own typed settings. The [data protocol](Protocols/GeneralDataProtocol.md) supports exchanging an external configuration even on a client that cannot run it.
 
-The built-in engine uses the names of `EstimationTarget`, `EstimationModel` and `CalibrationMethod` cases as wire IDs (for example `CyproteroneAcetate`, `DualDepot` and `None`), plus a catalog ID such as `Oyama`. It rejects unknown settings, incorrect types and mismatched units. All built-in settings are decimal. Omitted units imply the units below.
+The built-in engine uses the names of `EstimationTarget`, `EstimationModel` and `CalibrationMethod` cases as wire IDs (for example `CyproteroneAcetate`, `DualDepot` and `None`), plus a catalog ID such as `Oyama`. It rejects unknown settings, incorrect types and mismatched units. Calibration choices use text, interaction switches use Boolean values, and numeric controls use decimals. The [protocol](Protocols/GeneralDataProtocol.md#built-in-calibration-200) lists all setting names and defaults. Omitted units imply the units below.
 
 | Scope | Setting | Unit |
 | --- | --- | --- |
