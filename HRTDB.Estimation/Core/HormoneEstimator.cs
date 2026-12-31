@@ -16,8 +16,9 @@ public static class HormoneEstimator
 
     /// <summary>Estimate exogenous hormone from a single profile's snapshots. No state is written back.</summary>
     public static EstimationResult Run(EstimationRequest request, IEnumerable<MedicationLog> medicationLogs,
-        IEnumerable<LabReport>? labReports = null)
+        IEnumerable<LabReport>? labReports = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(medicationLogs);
         if (new[] { request.ShbgNmolPerL, request.AlbuminGPerDl }.Any(value => value.HasValue &&
@@ -61,19 +62,19 @@ public static class HormoneEstimator
             _ => throw new ArgumentOutOfRangeException(nameof(request)),
         };
         var labs = LabEvidence.Collect(request, history, labReports ?? [], unit);
-        var fit = CalibrationSolver.Fit(request, history, labs);
+        var timeline = new CalibrationTimeline(request, history, [.. labs], cancellationToken);
         var results = labs.ToBuilder();
         for (var i = 0; i < results.Count; i++)
         {
             var lab = results[i];
             if (lab.Disposition == LabDisposition.Used)
             {
-                var predicted = request.Baseline + fit.Amplitude * history.At(lab.CollectedAt!.Value, fit.DepotAbsorption);
+                var predicted = request.Baseline + timeline.At(lab.CollectedAt!.Value).Predict(history, lab.CollectedAt.Value);
                 results[i] = lab with { Predicted = predicted, Residual = lab.Observed - predicted };
             }
         }
 
-        return new(request, unit, history, fit, results.ToImmutable(), parameterSet.Info);
+        return new(request, unit, history, timeline, results.ToImmutable(), parameterSet.Info);
     }
 
     private static Dictionary<(string Compound, RouteOfAdministration Route, Guid? MedicationId), RouteAdjustment> ValidateAdjustments(

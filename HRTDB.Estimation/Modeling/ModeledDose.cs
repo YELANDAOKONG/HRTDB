@@ -11,10 +11,16 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
 {
     private double ExposureMultiplier => (Adjustment?.ExposureMultiplier ?? 1) * TopicalExposure;
 
-    public AppliedDoseParameters GetAppliedParameters(double depotAbsorption)
+    public AppliedDoseParameters GetAppliedParameters(double depotAbsorption, double clearance)
     {
         var rateScale = RateScale(depotAbsorption);
-        var effective = Parameters with { FastRate = Parameters.FastRate * rateScale, SlowRate = Parameters.SlowRate * rateScale };
+        var effective = Parameters with
+        {
+            FastRate = Parameters.FastRate * rateScale,
+            SlowRate = Parameters.SlowRate * rateScale,
+            EliminationRate = Parameters.EliminationRate * clearance,
+            FastEliminationRate = Parameters.FastEliminationRate * clearance,
+        };
         var isPatch = effective.Route == RouteOfAdministration.TransdermalPatch;
         var constantPatchInput = isPatch && effective.FastRate == 0;
         return new(LogId, At, effective, ActiveMassMg: constantPatchInput ? null : Amount,
@@ -26,7 +32,7 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
         };
     }
 
-    public double ConcentrationAt(DateTimeOffset at, double depotAbsorption, double bodyWeightKg)
+    public double ConcentrationAt(DateTimeOffset at, double depotAbsorption, double bodyWeightKg, double clearance = 1)
     {
         var hours = (at - At).TotalHours;
         if (hours <= 0)
@@ -34,7 +40,11 @@ internal sealed record ModeledDose(Guid LogId, DateTimeOffset At, RouteParameter
             return 0;
         }
 
-        var p = Parameters;
+        var p = clearance == 1 ? Parameters : Parameters with
+        {
+            EliminationRate = Parameters.EliminationRate * clearance,
+            FastEliminationRate = Parameters.FastEliminationRate * clearance,
+        };
         var rateScale = RateScale(depotAbsorption);
         var swallowedExposure = p.FastFraction < 1 ? p.SwallowedRecyclingExposure : 0;
         var amount = Gel is { } gel ? Amount * gel.FractionAt(hours, p.EliminationRate)

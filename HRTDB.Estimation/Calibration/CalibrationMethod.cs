@@ -4,5 +4,12 @@ public enum CalibrationMethod
 {
     None,
     Amplitude,
-    AmplitudeAndAbsorption
+    AmplitudeAndAbsorption,
+    Mipd,
+    HybridMipd,
+    Ekf,
+    OuKalman,
+    FullBayes,
+    Mcmc,
+    Profile
 }

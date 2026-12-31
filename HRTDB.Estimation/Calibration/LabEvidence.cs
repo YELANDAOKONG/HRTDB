@@ -120,9 +120,22 @@ internal static class LabEvidence
 
         // Avoid converting an effectively zero predicted exposure into a large log ratio.
         var minimum = request.CalibrationOptions.MinimumContributionFor(request.Target);
-        return history.At(collected.Value, 1) < minimum
-            ? Exclude(LabDisposition.InsufficientDrugContribution, value)
-            : new(item.Id, collected, LabDisposition.Used, value);
+        var contribution = history.At(collected.Value, 1);
+        if (contribution < minimum)
+        {
+            return Exclude(LabDisposition.InsufficientDrugContribution, value);
+        }
+        if (request.CalibrationOptions.Routes == RouteStrategy.Isolated &&
+            !history.Routes.Any(route => history.Contribution(collected.Value, route, 1, 1) >=
+                request.CalibrationOptions.IsolationFraction * contribution))
+        {
+            return Exclude(LabDisposition.MixedRouteExposure, value);
+        }
+        return new(item.Id, collected, LabDisposition.Used, value)
+        {
+            AvailableAt = new[] { issued.Value, report.CreatedAt, report.UpdatedAt, item.CreatedAt,
+                item.UpdatedAt, item.ReviewedAt ?? issued.Value }.Max()
+        };
     }
 
     private static DateTimeOffset? Instant(DateOnly? date, TimeOnly? time) =>

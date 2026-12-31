@@ -10,7 +10,7 @@ namespace HRTDB.Estimation.Core;
 /// <param name="LabMarkerId">Identity of the total-hormone marker; required for calibration.</param>
 /// <param name="Baseline">Explicit endogenous concentration assumption (E2 in pg/mL, T in ng/dL); required for calibration.</param>
 public sealed record EstimationRequest(Guid ProfileId, EstimationTarget Target, DateTimeOffset AsOf,
-    double BodyWeightKg, EstimationModel Model, CalibrationMethod Calibration,
+    double BodyWeightKg, EstimationModel Model, CalibrationMethod Calibration = CalibrationMethod.None,
     Guid? LabMarkerId = null, double? Baseline = null)
 {
     public ImmutableArray<BodyMeasurementRecord> WeightHistory { get; init; } = [];

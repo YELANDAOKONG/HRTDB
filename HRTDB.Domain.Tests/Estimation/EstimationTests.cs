@@ -1471,6 +1471,168 @@ public sealed class EstimationTests
         return removal;
     }
 
+    [Theory]
+    [InlineData(CalibrationMethod.Mipd)]
+    [InlineData(CalibrationMethod.HybridMipd)]
+    [InlineData(CalibrationMethod.Ekf)]
+    [InlineData(CalibrationMethod.OuKalman)]
+    [InlineData(CalibrationMethod.FullBayes)]
+    [InlineData(CalibrationMethod.Mcmc)]
+    public void Personalization_RespectsAvailabilityAndIsRepeatable(CalibrationMethod method)
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var request = Request() with { Baseline = 10, Calibration = method,
+            CalibrationOptions = new() { History = CalibrationHistory.Forward } };
+        var at = Start.AddHours(24);
+        var issued = at.AddHours(3);
+        var report = Report(at, issued, 400);
+        var population = HormoneEstimator.Run(Request(), [dose]);
+        var result = HormoneEstimator.Run(request, [dose], [report]);
+        Assert.Equal(CalibrationStatus.Personalized, result.CalibrationStatus);
+        Assert.Equal(population.At(at).Exogenous, result.At(at).Exogenous);
+        Assert.True(result.At(issued).Exogenous > population.At(issued).Exogenous);
+        Assert.Equal(result.At(issued), HormoneEstimator.Run(request, [dose], [report]).At(issued));
+        Assert.Empty(result.CalibrationAt(at).Estimates);
+        var amplitude = Assert.Single(result.Calibration.Estimates);
+        if (method is CalibrationMethod.Mcmc or CalibrationMethod.FullBayes)
+        {
+            Assert.True(result.Calibration.Converged);
+            Assert.True(amplitude.Lower < amplitude.Multiplier && amplitude.Upper > amplitude.Multiplier);
+        }
+    }
+
+    [Fact]
+    public void Personalization_ValidatesBudgetCancellationAndFallback()
+    {
+        var request = Request() with { Baseline = 10, Calibration = CalibrationMethod.Mcmc,
+            CalibrationOptions = new() { Mcmc = new() { MaxEvaluations = 128 } } };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request, []));
+        Assert.Throws<OperationCanceledException>(() => HormoneEstimator.Run(request, [], cancellationToken: new(true)));
+        var options = new CalibrationOptions { Parameters = FitParameters.All };
+        request = request with { CalibrationOptions = options, Calibration = CalibrationMethod.OuKalman };
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Run(request, []));
+        request = request with { Calibration = CalibrationMethod.Mipd };
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var report = Report(Start.AddHours(24), Start.AddHours(25), 400);
+        var result = HormoneEstimator.Run(request, [dose], [report]);
+        Assert.Equal(CalibrationStatus.Degraded, result.CalibrationStatus);
+        Assert.True(result.Amplitude > 1);
+        Assert.NotNull(result.Calibration.FallbackReason);
+        Assert.Throws<InvalidOperationException>(() => HormoneEstimator.Run(request with
+            { CalibrationOptions = options with { Fallback = FitFallback.Reject } }, [dose], [report]));
+        var population = HormoneEstimator.Run(request with
+            { CalibrationOptions = options with { Fallback = FitFallback.Population } }, [dose], [report]);
+        Assert.Equal(1, population.Amplitude);
+    }
+
+    [Fact]
+    public void Personalization_ResolvesGenericSettingsAndFitsKinetics()
+    {
+        var preference = new EstimationPreference
+        {
+            ProfileId = _profileId, TargetId = "Estradiol", AlgorithmId = "DualDepot", ParameterSetId = "HRTDB",
+            MarkerId = _markerId, CalibrationMethodId = "Mipd",
+            Settings = [new() { Name = "Baseline", DecimalValue = 10 }, new() { Name = "Parameters", TextValue = "All" },
+                new() { Name = "Mipd.Iterations", DecimalValue = 40 }],
+        };
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var reports = new[] { Report(Start.AddHours(12), Start.AddHours(13), 110),
+            Report(Start.AddHours(48), Start.AddHours(49), 440), Report(Start.AddHours(120), Start.AddHours(121), 180) };
+        var input = new ConcentrationInput(Start.AddDays(7), 70, [dose], reports);
+        var result = HormoneEstimator.Engine.Run(preference, input);
+        Assert.Equal(3, result.Calibration.Estimates.Length);
+        Assert.Contains(result.Calibration.Estimates, p => p.Parameter == "Clearance" && p.Multiplier != 1);
+        Assert.Equal(40, result.Request.CalibrationOptions.Mipd.Iterations);
+        preference.Settings.Add(new() { Name = "History", TextValue = "Unknown" });
+        Assert.Throws<ArgumentException>(() => HormoneEstimator.Engine.Run(preference, input));
+    }
+
+    [Theory]
+    [InlineData(RouteStrategy.Independent)]
+    [InlineData(RouteStrategy.Isolated)]
+    public void RouteCalibration_DoesNotTransferToUnobservedRoute(RouteStrategy strategy)
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var oral = Direct(Oral, "E2", 1, Start.AddHours(72));
+        var report = Report(Start.AddHours(24), Start.AddHours(25), 400);
+        var request = Request() with { Calibration = CalibrationMethod.Mipd, Baseline = 10,
+            CalibrationOptions = new() { Routes = strategy } };
+        var both = HormoneEstimator.Run(request, [dose, oral], [report]);
+        var at = Start.AddHours(74);
+        var reference = HormoneEstimator.Run(request, [dose], [report]).At(at).Exogenous +
+            HormoneEstimator.Run(Request(), [oral]).At(at).Exogenous;
+        Assert.Equal(reference, both.At(at).Exogenous, 8);
+        Assert.Equal(IntramuscularInjection, Assert.Single(both.Calibration.Estimates).Route);
+    }
+
+    [Fact]
+    public void Interaction_IsOptInAndPreservesBaseline()
+    {
+        var at = Start.AddHours(24);
+        var request = Request() with { Baseline = 10, Calibration = CalibrationMethod.Amplitude };
+        var e2 = HormoneEstimator.Run(request, [Direct(IntramuscularInjection, "EV", 5)], [Report(at, at.AddHours(1), 400)]);
+        var cpa = HormoneEstimator.Run(Request(EstimationTarget.CyproteroneAcetate) with { LabMarkerId = null },
+            [Direct(Oral, "CPA", 10)]);
+        Assert.Equal((e2.At(at), cpa.At(at)), e2.WithCpaAt(cpa, at, new()));
+        var pair = e2.WithCpaAt(cpa, at, new() { ApplyEstradiolAmplitudeToCpa = true, ApplyCpaInhibitionToEstradiol = true });
+        Assert.True(pair.Estradiol.Exogenous > e2.At(at).Exogenous);
+        Assert.Equal(pair.Estradiol.Exogenous + 10, pair.Estradiol.Total);
+        Assert.Equal(cpa.At(at).Exogenous * e2.Amplitude, pair.Cpa.Exogenous);
+    }
+
+    [Fact]
+    public void Isolation_ReportsMixedSamplesAndProfileKeepsItsRequest()
+    {
+        var sample = Start.AddHours(24);
+        var injection = Direct(IntramuscularInjection, "EV", 5);
+        var oral = Direct(Oral, "E2", 2, sample.AddHours(-2));
+        var report = Report(sample, sample.AddHours(3), 420);
+        var request = Request() with { Baseline = 10, Calibration = CalibrationMethod.Mipd,
+            CalibrationOptions = new() { Routes = RouteStrategy.Isolated, IsolationFraction = 1 } };
+        var result = HormoneEstimator.Run(request, [injection, oral], [report]);
+        Assert.Equal(LabDisposition.MixedRouteExposure, Assert.Single(result.LabDiagnostics).Disposition);
+        Assert.Equal(CalibrationStatus.NoInformativeSamples, result.CalibrationStatus);
+        var profile = request with { Calibration = CalibrationMethod.Profile,
+            CalibrationOptions = new() { Parameters = FitParameters.AmplitudeAbsorption } };
+        var fitted = HormoneEstimator.Run(profile, [injection], [report]);
+        Assert.Equal(profile, fitted.Request);
+        Assert.Equal(CalibrationStatus.AbsorptionNotIdentifiable, fitted.CalibrationStatus);
+    }
+
+    [Fact]
+    public void OuFilter_RevertsAndWaitsForReview()
+    {
+        var sample = Start.AddHours(24);
+        var review = sample.AddHours(6);
+        var report = Report(sample, sample.AddHours(1), 410);
+        report.Items.Single().ReviewedAt = review;
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var request = Request() with { Baseline = 10, Calibration = CalibrationMethod.OuKalman,
+            CalibrationOptions = new() { History = CalibrationHistory.Forward, OuKalman = new() { MemoryDays = 1 } } };
+        var result = HormoneEstimator.Run(request, [dose], [report]);
+        var population = HormoneEstimator.Run(Request(), [dose]);
+        double Ratio(DateTimeOffset at) => result.At(at).Exogenous / population.At(at).Exogenous;
+        Assert.Equal(1, Ratio(review.AddTicks(-1)));
+        Assert.True(Ratio(review) > Ratio(review.AddDays(3)));
+        Assert.True(Ratio(review.AddDays(3)) > 1);
+    }
+
+    [Theory]
+    [InlineData(CalibrationMethod.Ekf)]
+    [InlineData(CalibrationMethod.OuKalman)]
+    public void FirstFilterUpdate_MatchesScalarGaussianPosterior(CalibrationMethod method)
+    {
+        var dose = Direct(IntramuscularInjection, "EV", 5);
+        var at = Start.AddHours(24);
+        var reference = HormoneEstimator.Run(Request(), [dose]).At(at).Exogenous;
+        var request = Request() with { Baseline = 12, Calibration = method,
+            CalibrationOptions = new() { PriorLogSd = .4, LogResidualScale = .2 } };
+        var report = Report(at, at.AddHours(2), (decimal)(12 + reference * 1.6));
+        var result = HormoneEstimator.Run(request, [dose], [report]);
+        var gain = .16 / (.16 + .04);
+        Assert.Equal(Math.Pow(1.6, gain), result.Amplitude, 8);
+    }
+
     private EstimationRequest Request(EstimationTarget hormone = EstimationTarget.Estradiol) =>
         new(_profileId, hormone, Start.AddDays(28), 70, EstimationModel.DualDepot, CalibrationMethod.None, _markerId);
 

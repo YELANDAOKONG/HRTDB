@@ -102,7 +102,7 @@ plan.Doses.Add(dose);
 
 ### Estimating hormone concentrations
 
-Use `HRTDB.Estimation.Core.HormoneEstimator.Run` with one profile's dose snapshots and, optionally, lab reports. Each run requires a body weight, a UTC cutoff (or an offset-bearing instant), and explicit model and calibration choices. Call `At` on the result for exact timestamps; the result is read-only and does not update the database. Concentrations are in pg/mL for E2 and ng/dL for testosterone.
+Use `HRTDB.Estimation.Core.HormoneEstimator.Run` with one profile's dose snapshots and, optionally, lab reports. Each run requires a body weight, a UTC cutoff (or an offset-bearing instant), and an explicit model. Calibration defaults to None. See [calibration options and limitations](Documents/Calibration.md). Call `At` on the result for exact timestamps; the result is read-only and does not update the database. Concentrations are in pg/mL for E2 and ng/dL for testosterone.
 
 Pass measured weights through `WeightHistory` on `EstimationRequest` or `ConcentrationInput`. The engine selects the most recent eligible observation at each evaluation instant. A measured weight takes precedence over a log's `BodyWeightKg` at the same instant. Conflicting values from the same source are rejected. Date-only measurements and estimated dose times do not supply weights. The request weight applies before the first eligible observation.
 

@@ -6,5 +6,7 @@ public enum CalibrationStatus
     NoInformativeSamples,
     AmplitudeFitted,
     AbsorptionNotIdentifiable,
-    AmplitudeAndAbsorptionFitted
+    AmplitudeAndAbsorptionFitted,
+    Personalized,
+    Degraded
 }

@@ -155,7 +155,7 @@ internal static class CalibrationSolver
         }
     }
 
-    private static (double[] Weights, int Clusters) ClusterWeights(LabDiagnostic[] samples, TimeSpan width)
+    internal static (double[] Weights, int Clusters) ClusterWeights(LabDiagnostic[] samples, TimeSpan width)
     {
         var weights = new double[samples.Length];
         var clusters = 0;

@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using HRTDB.Domain.Enums;
 using HRTDB.Domain.Models;
 using HRTDB.Domain.UnitConversion;
+using HRTDB.Estimation.Calibration;
 using HRTDB.Estimation.Core;
 using HRTDB.Estimation.Diagnostics;
 using HRTDB.Estimation.Parameters;
@@ -145,8 +146,16 @@ internal sealed class DoseHistory
 
     public ImmutableArray<DoseDiagnostic> Diagnostics { get; }
 
-    public ImmutableArray<AppliedDoseParameters> GetAppliedParameters(double depotAbsorption) =>
-        [.. _doses.Select(dose => dose.GetAppliedParameters(depotAbsorption))];
+    public ImmutableArray<AppliedDoseParameters> GetAppliedParameters(CalibrationSnapshot snapshot) =>
+        [.. _doses.Select(dose =>
+        {
+            var route = dose.Parameters.Route;
+            var absorption = snapshot.Summary.Estimates.FirstOrDefault(p =>
+                p.Parameter == "Absorption" && (p.Route is null || p.Route == route))?.Multiplier ?? snapshot.Fit.DepotAbsorption;
+            var clearance = snapshot.Summary.Estimates.FirstOrDefault(p =>
+                p.Parameter == "Clearance" && (p.Route is null || p.Route == route))?.Multiplier ?? 1;
+            return dose.GetAppliedParameters(absorption, clearance);
+        })];
 
     public bool IsIncompleteAt(DateTimeOffset at) =>
         _hasUnverifiableHistory || _firstGap?.Affects(at) == true || (_hasOpenPatchWear && at > _openPatchWearLimit);
@@ -154,6 +163,15 @@ internal sealed class DoseHistory
     public bool UsesPlannedWearAt(DateTimeOffset at) => _firstAssumedWear <= at;
 
     public bool CanCalibrateAt(DateTimeOffset at) => !IsIncompleteAt(at) && !UsesPlannedWearAt(at);
+
+    internal RouteOfAdministration[] Routes => _doses.Select(dose => dose.Parameters.Route).Distinct().Order().ToArray();
+
+    internal double Contribution(DateTimeOffset at, RouteOfAdministration? route, double absorption, double clearance)
+    {
+        var weight = VolumeWeightAt(at);
+        return _doses.Where(dose => route is null || dose.Parameters.Route == route)
+            .Sum(dose => dose.ConcentrationAt(at, absorption, weight, clearance));
+    }
 
     public double At(DateTimeOffset at, double absorption)
     {

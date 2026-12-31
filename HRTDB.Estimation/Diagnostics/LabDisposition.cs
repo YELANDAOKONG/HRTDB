@@ -15,5 +15,6 @@ public enum LabDisposition
     IncompleteDoseHistory,
     InsufficientDrugContribution,
     MismatchedReport,
+    MixedRouteExposure,
     UnsupportedSpecimen
 }

@@ -57,10 +57,32 @@ internal static class ConcentrationEngine
                     }
                     options = options with { MinimumAbsorptionClusters = (int)count };
                     break;
+                case "History": options = options with { History = Choice<CalibrationHistory>(setting) }; break;
+                case "Routes": options = options with { Routes = Choice<RouteStrategy>(setting) }; break;
+                case "Fallback": options = options with { Fallback = Choice<FitFallback>(setting) }; break;
+                case "Parameters": options = options with { Parameters = Choice<FitParameters>(setting) }; break;
+                case "MaximumClearanceFold": options = options with { MaximumClearanceFold = Number(setting) }; break;
+                case "MinimumClusters": options = options with { MinimumClusters = Integer(setting) }; break;
+                case "IsolationFraction": options = options with { IsolationFraction = Number(setting) }; break;
+                case "PriorLogSd": options = options with { PriorLogSd = Number(setting) }; break;
+                case "CredibleMass": options = options with { CredibleMass = Number(setting) }; break;
+                case "Mipd.Iterations": options = options with { Mipd = options.Mipd with { Iterations = Integer(setting) } }; break;
+                case "HybridMipd.Iterations": options = options with { HybridMipd = options.HybridMipd with { Iterations = Integer(setting) } }; break;
+                case "HybridMipd.MemoryDays": options = options with { HybridMipd = options.HybridMipd with { MemoryDays = Number(setting) } }; break;
+                case "Ekf.ProcessSdPerDay": options = options with { Ekf = options.Ekf with { ProcessSdPerDay = Number(setting) } }; break;
+                case "OuKalman.MemoryDays": options = options with { OuKalman = options.OuKalman with { MemoryDays = Number(setting) } }; break;
+                case "FullBayes.Draws": options = options with { FullBayes = options.FullBayes with { Draws = Integer(setting) } }; break;
+                case "FullBayes.Seed": options = options with { FullBayes = options.FullBayes with { Seed = Integer(setting) } }; break;
+                case "FullBayes.DriftSdPerYear": options = options with { FullBayes = options.FullBayes with { DriftSdPerYear = Number(setting) } }; break;
+                case "Mcmc.Draws": options = options with { Mcmc = options.Mcmc with { Draws = Integer(setting) } }; break;
+                case "Mcmc.Warmup": options = options with { Mcmc = options.Mcmc with { Warmup = Integer(setting) } }; break;
+                case "Mcmc.Seed": options = options with { Mcmc = options.Mcmc with { Seed = Integer(setting) } }; break;
+                case "Mcmc.ProposalSd": options = options with { Mcmc = options.Mcmc with { ProposalSd = Number(setting) } }; break;
+                case "Mcmc.MaxEvaluations": options = options with { Mcmc = options.Mcmc with { MaxEvaluations = Integer(setting) } }; break;
                 default: throw new ArgumentException($"Unknown setting {setting.Name}.");
             }
         }
-        return HormoneEstimator.Run(request with { CalibrationOptions = options }, input.MedicationLogs, input.LabReports);
+        return HormoneEstimator.Run(request with { CalibrationOptions = options }, input.MedicationLogs, input.LabReports, input.CancellationToken);
     }
 
     private static RouteAdjustment Adjustment(PkRouteAdjustment row)
@@ -83,6 +105,13 @@ internal static class ConcentrationEngine
         }
         return adjustment;
     }
+
+    private static T Choice<T>(EstimationSetting setting) where T : struct, Enum =>
+        setting.Unit is null && setting.TextValue is { } id ? Parse<T>(id) : throw new ArgumentException("Expected a named choice.");
+
+    private static int Integer(EstimationSetting setting) =>
+        setting.DecimalValue is { } n && n == decimal.Truncate(n) && n >= 0 && n <= int.MaxValue &&
+        setting.Unit is null or "1" ? (int)n : throw new ArgumentException("Expected a nonnegative integer.");
 
     private static double Number(EstimationSetting setting, string unit = "1") =>
         setting.DecimalValue is { } n && (setting.Unit is null || setting.Unit == unit)
