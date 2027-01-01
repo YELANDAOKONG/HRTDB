@@ -98,8 +98,8 @@ internal static class TrackingConfiguration
         preferences.OwnsMany(p => p.Settings, settings =>
         {
             settings.WithOwner().HasForeignKey("OwnerId");
-            settings.Property<int>("Id").ValueGeneratedOnAdd();
-            settings.HasKey("Id");
+            settings.Property<Guid>("Id").ValueGeneratedOnAdd();
+            settings.HasKey("OwnerId", "Id");
             settings.HasIndex("OwnerId", nameof(EstimationSetting.Name)).IsUnique();
         });
         preferences.HasIndex(p => new { p.ProfileId, p.TargetId }).IsUnique().HasFilter("ArchivedAt IS NULL");
@@ -120,8 +120,8 @@ internal static class TrackingConfiguration
         adjustments.OwnsMany(p => p.Settings, settings =>
         {
             settings.WithOwner().HasForeignKey("OwnerId");
-            settings.Property<int>("Id").ValueGeneratedOnAdd();
-            settings.HasKey("Id");
+            settings.Property<Guid>("Id").ValueGeneratedOnAdd();
+            settings.HasKey("OwnerId", "Id");
             settings.HasIndex("OwnerId", nameof(EstimationSetting.Name)).IsUnique();
         });
         adjustments.HasIndex("ModelId", "CanonicalCode", "Route", "MedicationId")
@@ -142,8 +142,8 @@ internal static class TrackingConfiguration
         {
             cells.ToTable("PkParameterValues");
             cells.WithOwner().HasForeignKey("OwnerId");
-            cells.Property<int>("Id").ValueGeneratedOnAdd();
-            cells.HasKey("Id");
+            cells.Property<Guid>("Id").ValueGeneratedOnAdd();
+            cells.HasKey("OwnerId", "Id");
             cells.HasIndex("OwnerId", "At", "Row", "Column").IsUnique();
             cells.HasIndex("OwnerId", "Row", "Column").IsUnique().HasFilter("At IS NULL");
         });

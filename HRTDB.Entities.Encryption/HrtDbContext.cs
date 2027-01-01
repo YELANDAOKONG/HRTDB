@@ -50,7 +50,7 @@ public sealed class HrtDbContext : DbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         PrepareMedicationChangesAsync(false, default).GetAwaiter().GetResult();
-        FieldMapping.UpdateIndexes(this, _keys);
+        FieldMapping.PrepareFields(this, _keys);
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -58,7 +58,7 @@ public sealed class HrtDbContext : DbContext
         CancellationToken cancellationToken = default)
     {
         await PrepareMedicationChangesAsync(true, cancellationToken);
-        FieldMapping.UpdateIndexes(this, _keys);
+        FieldMapping.PrepareFields(this, _keys);
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 

@@ -78,28 +78,38 @@ public sealed class EncryptedDatabase : IDisposable
         var store = new EncryptedDatabase(options.ConnectionString, keys);
         try
         {
-            var tag = keys.Tag("Password verification", salt);
             if (empty)
             {
                 command.CommandText = """
                     CREATE TABLE StoreKeys (Id INTEGER PRIMARY KEY CHECK (Id = 1), Salt BLOB NOT NULL, Verifier BLOB NOT NULL);
-                    INSERT INTO StoreKeys VALUES (1, $salt, $tag);
                     """;
-                command.Parameters.AddWithValue("$salt", salt);
-                command.Parameters.AddWithValue("$tag", tag);
                 await command.ExecuteNonQueryAsync(cancellationToken);
                 await using var context = store.CreateContext();
                 context.Database.SetDbConnection(connection);
                 await context.Database.UseTransactionAsync(transaction, cancellationToken);
-                command.Parameters.Clear();
                 command.CommandText = context.Database.GenerateCreateScript();
                 await command.ExecuteNonQueryAsync(cancellationToken);
                 context.LabMarkers.AddRange(BuiltInLabMarkers.Create());
                 await context.SaveChangesAsync(cancellationToken);
             }
+
+            // The virtual columns supply the row identity. Authenticate their definitions at unlock.
+            command.CommandText = """
+                SELECT CAST(group_concat(hex(sql), ':' ORDER BY name) AS BLOB)
+                FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'
+                """;
+            var schema = (byte[])(await command.ExecuteScalarAsync(cancellationToken))!;
+            var tag = keys.Tag("Store table definitions", schema);
+            if (empty)
+            {
+                command.CommandText = "INSERT INTO StoreKeys VALUES (1, $salt, $tag)";
+                command.Parameters.AddWithValue("$salt", salt);
+                command.Parameters.AddWithValue("$tag", tag);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
             else if (!CryptographicOperations.FixedTimeEquals(tag, verifier!))
             {
-                throw new CryptographicException("Unable to unlock the encrypted store.");
+                throw new CryptographicException("Invalid password or incompatible encrypted store schema.");
             }
             await transaction.CommitAsync(cancellationToken);
             return store;

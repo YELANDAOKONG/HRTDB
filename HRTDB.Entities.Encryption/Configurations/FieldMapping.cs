@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,6 +12,7 @@ namespace HRTDB.Entities.Encryption.Configurations;
 
 internal static class FieldMapping
 {
+    private const string Ciphertext = "HRTDB:Ciphertext";
     private const string Source = "HRTDB:BlindIndexSource";
 
     internal static void Configure(ModelBuilder builder, StoreKeys keys)
@@ -34,7 +36,21 @@ internal static class FieldMapping
                 var type = Nullable.GetUnderlyingType(field.ClrType) ?? field.ClrType;
                 var existing = type.IsEnum ? null : field.GetValueConverter();
                 var provider = existing?.ProviderClrType ?? type;
-                var cipher = new FieldCipher(keys, entity.Name + "." + field.Name);
+                var table = StoreObjectIdentifier.Table(entity.GetTableName()!);
+                var column = field.GetColumnName(table)!;
+                var cipher = new FieldCipher(keys, table.Name + "." + column);
+                var backing = entity.AddProperty(field.Name + "Ciphertext", typeof(byte[]));
+                backing.SetColumnName(column);
+                backing.IsNullable = field.IsNullable;
+                var keySql = string.Join(" || ':' || ", entity.FindPrimaryKey()!.Properties
+                    .Select(p => $"\"{p.GetColumnName(table)}\""));
+                // A virtual column supplies the actual primary key even for scalar projections.
+                field.SetColumnName(column + "Bound");
+                field.SetComputedColumnSql($"CAST({keySql} || X'00' || \"{column}\" AS BLOB)");
+                field.ValueGenerated = ValueGenerated.OnAddOrUpdate;
+                field.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
+                field.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
+                backing.SetAnnotation(Ciphertext, new BoundField(field.Name, cipher, existing, provider));
                 var converter = (ValueConverter)Activator.CreateInstance(
                     typeof(FieldConverter<>).MakeGenericType(provider), cipher)!;
                 field.SetProviderClrType(null);
@@ -71,13 +87,36 @@ internal static class FieldMapping
         return property;
     }
 
-    internal static void UpdateIndexes(HrtDbContext context, StoreKeys keys)
+    internal static void PrepareFields(HrtDbContext context, StoreKeys keys)
     {
         foreach (var entry in context.ChangeTracker.Entries()
                      .Where(e => e.State is EntityState.Added or EntityState.Modified))
         {
+            var row = string.Join(":", entry.Metadata.FindPrimaryKey()!.Properties.Select(p =>
+            {
+                var part = entry.Property(p.Name);
+                if (part.IsTemporary)
+                {
+                    throw new InvalidOperationException("Encrypted rows require permanent keys before saving.");
+                }
+                return part.CurrentValue switch
+                {
+                    Guid id => id.ToString("D").ToUpperInvariant(),
+                    int position => position.ToString(CultureInfo.InvariantCulture),
+                    _ => throw new InvalidOperationException("Unsupported row key.")
+                };
+            }));
             foreach (var property in entry.Metadata.GetProperties())
             {
+                if (property[Ciphertext] is BoundField field)
+                {
+                    var input = entry.Property(field.Name);
+                    if (entry.State == EntityState.Added || input.IsModified)
+                    {
+                        entry.Property(property.Name).CurrentValue = field.Encrypt(input.CurrentValue, row);
+                    }
+                    continue;
+                }
                 if (property[Source] is not string name)
                 {
                     continue;
@@ -91,7 +130,7 @@ internal static class FieldMapping
                 {
                     null => null,
                     string text => Encoding.UTF8.GetBytes(text),
-                    Enum value => FieldConverter<int>.Encode(Convert.ToInt32(value)),
+                    Enum value => FieldEncoding.Encode(Convert.ToInt32(value)),
                     _ => throw new InvalidOperationException("Unsupported blind index type.")
                 };
                 try

@@ -20,6 +20,69 @@ public sealed class EncryptedDatabaseTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Fact]
+    public async Task RejectsChangedRowProjectionAtUnlockAsync()
+    {
+        using (var store = await EncryptedDatabase.OpenAsync(FilePath, _password))
+        {
+            await using var db = store.CreateContext();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE Profiles RENAME COLUMN DisplayNameBound TO Changed");
+        }
+        await Assert.ThrowsAsync<CryptographicException>(() => EncryptedDatabase.OpenAsync(FilePath, _password));
+    }
+
+    [Fact]
+    public async Task RejectsSwappedCiphertextsEvenInScalarProjectionsAsync()
+    {
+        using var store = await EncryptedDatabase.OpenAsync(FilePath, _password);
+        await using var db = store.CreateContext();
+        var first = new Profile { DisplayName = "First" };
+        var second = new Profile { DisplayName = "Second" };
+        db.AddRange(first, second);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TEMP TABLE Originals AS SELECT Id, DisplayName FROM Profiles;
+            UPDATE Profiles SET DisplayName =
+                (SELECT DisplayName FROM Originals WHERE Originals.Id <> Profiles.Id);
+            """);
+        Assert.Equal(2, await db.Profiles.CountAsync());
+        await Assert.ThrowsAsync<CryptographicException>(() =>
+            db.Profiles.Where(p => p.Id == first.Id).Select(p => p.DisplayName).SingleAsync());
+        await Assert.ThrowsAsync<CryptographicException>(() =>
+            db.Profiles.AsNoTracking().SingleAsync(p => p.Id == second.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthenticatesBothPartsOfStockEntryKeyAsync(bool sameOwner)
+    {
+        using var store = await EncryptedDatabase.OpenAsync(FilePath, _password);
+        await using var db = store.CreateContext();
+        var profile = new Profile();
+        var product = new Medication { ProfileId = profile.Id, GenericName = "Sample" };
+        var first = new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id };
+        var second = sameOwner ? first : new InventoryLot { ProfileId = profile.Id, MedicationId = product.Id };
+        var id = Guid.NewGuid();
+        first.Record(new StockEntry(id, DateTimeOffset.UtcNow, StockAction.Receipt, 1m));
+        second.Record(new StockEntry(sameOwner ? Guid.NewGuid() : id, DateTimeOffset.UtcNow, StockAction.Receipt, 2m));
+        db.AddRange(profile, product, LotRow.FromDomain(first));
+        if (!sameOwner)
+        {
+            db.InventoryLots.Add(LotRow.FromDomain(second));
+        }
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, (await db.InventoryLots.AsNoTracking().ToListAsync()).Sum(l => l.Entries.Count));
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TEMP TABLE Originals AS SELECT OwnerId, Id, Quantity FROM StockEntries;
+            UPDATE StockEntries SET Quantity = (SELECT Quantity FROM Originals
+                WHERE Originals.Id <> StockEntries.Id OR Originals.OwnerId <> StockEntries.OwnerId);
+            """);
+        await Assert.ThrowsAsync<CryptographicException>(() => db.InventoryLots.ToListAsync());
+    }
+
+    [Fact]
     public async Task RejectsPlaintextDatabaseWithoutModifyingItAsync()
     {
         var options = new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false };

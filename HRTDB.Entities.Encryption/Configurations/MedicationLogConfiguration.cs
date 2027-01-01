@@ -23,8 +23,8 @@ internal sealed class MedicationLogConfiguration : IEntityTypeConfiguration<Medi
         {
             inputs.ToTable("DoseEstimationInputs");
             inputs.WithOwner().HasForeignKey("OwnerId");
-            inputs.Property<int>("Id").ValueGeneratedOnAdd();
-            inputs.HasKey("Id");
+            inputs.Property<Guid>("Id").ValueGeneratedOnAdd();
+            inputs.HasKey("OwnerId", "Id");
             inputs.HasIndex("OwnerId", "AlgorithmId", "Name").IsUnique();
         });
         builder.HasProfile();
