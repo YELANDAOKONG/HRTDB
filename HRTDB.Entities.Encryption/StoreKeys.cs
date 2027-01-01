@@ -11,9 +11,16 @@ internal sealed class StoreKeys : IDisposable
     private readonly byte[] _storage;
     private bool _disposed;
 
-    internal StoreKeys(ReadOnlySpan<byte> password, ReadOnlySpan<byte> salt)
+    internal static StoreKeys FromPassword(ReadOnlyMemory<byte> password, byte[] salt) =>
+        new(PasswordKeyDerivation.DeriveKey(password.Span, salt, MessageAuthentication.TagLength));
+
+    internal static StoreKeys FromKey(ReadOnlyMemory<byte> keyMaterial, byte[] salt) =>
+        new(EntropyKeyDerivation.DeriveKey(keyMaterial.Span, MessageAuthentication.TagLength, salt,
+            "HRTDB store root"u8));
+
+    private StoreKeys(byte[] root)
     {
-        _root = PasswordKeyDerivation.DeriveKey(password, salt, MessageAuthentication.TagLength);
+        _root = root;
         _storage = EntropyKeyDerivation.DeriveKey(_root, StorageEncryption.KeyLength, info: "HRTDB storage"u8);
     }
 

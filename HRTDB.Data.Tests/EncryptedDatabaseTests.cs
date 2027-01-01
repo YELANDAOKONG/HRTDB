@@ -20,6 +20,43 @@ public sealed class EncryptedDatabaseTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Fact]
+    public async Task ExternalKeyReopensStoreWithoutTakingOwnershipOfCallerBytesAsync()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var copy = key.ToArray();
+        using (var store = await EncryptedDatabase.OpenWithKeyAsync(FilePath, key))
+        {
+            await using var db = store.CreateContext();
+            db.Profiles.Add(new Profile { DisplayName = "Example" });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(copy, key);
+        await Assert.ThrowsAsync<CryptographicException>(() => EncryptedDatabase.OpenAsync(FilePath, key));
+        await Assert.ThrowsAsync<CryptographicException>(() =>
+            EncryptedDatabase.OpenWithKeyAsync(FilePath, RandomNumberGenerator.GetBytes(32)));
+        using var reopened = await EncryptedDatabase.OpenWithKeyAsync(FilePath, copy);
+        CryptographicOperations.ZeroMemory(copy);
+        await using var context = reopened.CreateContext();
+        Assert.Equal("Example", (await context.Profiles.SingleAsync()).DisplayName);
+    }
+
+    [Fact]
+    public async Task ExternalKeyCannotOpenPasswordStoreWithSameInputAsync()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(64);
+        using var store = await EncryptedDatabase.OpenAsync(FilePath, bytes);
+        await Assert.ThrowsAsync<CryptographicException>(() => EncryptedDatabase.OpenWithKeyAsync(FilePath, bytes));
+    }
+
+    [Fact]
+    public async Task RejectsShortExternalKeyBeforeCreatingFileAsync()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            EncryptedDatabase.OpenWithKeyAsync(FilePath, RandomNumberGenerator.GetBytes(31)));
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
     public async Task RejectsChangedRowProjectionAtUnlockAsync()
     {
         using (var store = await EncryptedDatabase.OpenAsync(FilePath, _password))

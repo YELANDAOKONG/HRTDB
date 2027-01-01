@@ -33,15 +33,34 @@ public sealed class EncryptedDatabase : IDisposable
         return new HrtDbContext(_options, _keys);
     }
 
-    /// <summary>Initializes an empty file or verifies the password of an existing encrypted store.</summary>
-    public static async Task<EncryptedDatabase> OpenAsync(string path, ReadOnlyMemory<byte> password,
+    /// <summary>Creates or unlocks a store using Argon2id on the supplied password bytes.</summary>
+    public static Task<EncryptedDatabase> OpenAsync(string path, ReadOnlyMemory<byte> password,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (password.IsEmpty)
         {
             throw new ArgumentException("A password is required.", nameof(password));
         }
+        return OpenCoreAsync(path, password, StoreKeys.FromPassword, cancellationToken);
+    }
+
+    /// <summary>Creates or unlocks a store using HKDF-SHA-512 on caller-supplied random key material.</summary>
+    /// <remarks>Supply at least 32 random bytes. The caller owns the key and must keep it valid until completion.</remarks>
+    public static Task<EncryptedDatabase> OpenWithKeyAsync(string path, ReadOnlyMemory<byte> keyMaterial,
+        CancellationToken cancellationToken = default)
+    {
+        if (keyMaterial.Length < 32)
+        {
+            throw new ArgumentException("The external encryption key must contain at least 32 bytes.", nameof(keyMaterial));
+        }
+        return OpenCoreAsync(path, keyMaterial, StoreKeys.FromKey, cancellationToken);
+    }
+
+    private static async Task<EncryptedDatabase> OpenCoreAsync(string path, ReadOnlyMemory<byte> credential,
+        Func<ReadOnlyMemory<byte>, byte[], StoreKeys> deriveKeys, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
         var options = new SqliteConnectionStringBuilder
         {
             DataSource = Path.GetFullPath(path), ForeignKeys = true, Pooling = false
@@ -73,7 +92,7 @@ public sealed class EncryptedDatabase : IDisposable
             salt = storedSalt;
             verifier = storedVerifier;
         }
-        var keys = new StoreKeys(password.Span, salt);
+        var keys = deriveKeys(credential, salt);
         options.Mode = SqliteOpenMode.ReadWrite;
         var store = new EncryptedDatabase(options.ConnectionString, keys);
         try
@@ -109,7 +128,7 @@ public sealed class EncryptedDatabase : IDisposable
             }
             else if (!CryptographicOperations.FixedTimeEquals(tag, verifier!))
             {
-                throw new CryptographicException("Invalid password or incompatible encrypted store schema.");
+                throw new CryptographicException("Invalid credentials or incompatible encrypted store schema.");
             }
             await transaction.CommitAsync(cancellationToken);
             return store;
