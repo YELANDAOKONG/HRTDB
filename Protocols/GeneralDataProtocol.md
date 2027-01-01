@@ -406,7 +406,7 @@ Encode `EnvelopeVersion` as four unsigned decimal components in the listed order
 
 Reject missing or unsupported envelope versions before key derivation. Re-export older unversioned encrypted files with the new writer after reading them with the previous reader. To read, validate the envelope and decode its binary members according to the selected format. Reject any ciphertext shorter than the fixed overhead. Derive the key, reconstruct `Aad`, authenticate and decrypt the GCM layer, then authenticate and decrypt the EAX layer. Release and parse the snapshot only after both authentications succeed. Reject the whole file on failure; do not fall back to plaintext or a different credential mode. After successful authentication, validate the decoded snapshot and check `GeneralVersion` before accepting any record.
 
-Twofish-EAX and AES-GCM operations must use established cryptographic libraries and the exact parameters above. The HRTDB `LayeredEncryption` primitive implements this byte layout and accepts `Aad` as application input. The library's XTS data-unit primitive is not an export format.
+Twofish-EAX and AES-GCM operations must use established cryptographic libraries and the exact parameters above. The HRTDB `LayeredEncryption` primitive implements this byte layout and accepts `Aad` as application input. The library's XTS data-unit primitive is not an export format. For double-layer XTS storage encryption (Twofish-256-XTS followed by AES-256-XTS), we recommend using HMAC-SHA-512 to verify data integrity.
 
 ## Conformance checks
 
